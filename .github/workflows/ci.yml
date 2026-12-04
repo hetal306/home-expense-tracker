@@ -1,0 +1,25 @@
+name: CI                       # name shown on GitHub
+
+on: # WHEN to run
+  push:
+    branches: [ main ]         # every push to main
+  pull_request:                # and every pull request
+
+jobs:
+  build:
+    runs-on: ubuntu-latest     # a fresh Linux machine from GitHub (Docker included)
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle (with caching)
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build and run tests
+        run: ./gradlew build   # same command you run locally
