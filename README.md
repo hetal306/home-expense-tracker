@@ -42,7 +42,7 @@ Tests start their own throwaway PostgreSQL with Testcontainers, so they don't ne
 ## Roadmap
 
 - [x] Phase 0 — Project setup, database, CI
-- [ ] Phase 1 — Import bank & credit card statements (CSV, PDF)
+- [ ] Phase 1 — Import bank & credit card statements (PDF)
 - [ ] Phase 2 — Automatic categorisation
 - [ ] Phase 3 — Receipt scanning (item-level data)
 - [ ] Phase 4 — Product matching & price history
