@@ -81,7 +81,7 @@ Phase 1 done:
   taken from the import in the constructor (can't mismatch) + `TransactionRepositoryTest`
   (links, duplicate fingerprint rejected, same fingerprint OK on another account,
   month query with boundary values and order)
-- 1.5 (in progress) `Fingerprint.of(date, amount, description, occurrence)`: SHA-256 of
+- 1.5 `Fingerprint.of(date, amount, description, occurrence)`: SHA-256 of
   `yyyy-MM-dd|amount(2 decimals)|NORMALISED DESCRIPTION|occurrence`; plain unit tests in
   `FingerprintTest` incl. a golden value. Never change the algorithm once real data is stored.
 
@@ -118,15 +118,16 @@ management.endpoint.health.show-details=always
 
 ## NEXT STEP: Phase 1, Step 1.6
 
-Finish 1.5 (Fingerprint) if not committed yet, then 1.6: `StatementParser` interface
-(the common "plug" for every bank's PDF parser), tested with a fake PDF generated in the
-test with PDFBox, so no real statement is needed yet.
+1.6: `StatementParser` interface (the common "plug" for every bank's PDF parser),
+tested with a fake PDF generated in the test with PDFBox, so no real statement is needed yet.
 
-Still open (I skipped it for now, Dec 2026): the layout of each real PDF — Sparkasse
-Kontoauszug and the credit card monthly bill: transaction table column headings,
-date and amount formats, summary fields (period, opening/closing balance), whether the
-text is selectable. Needed before the real Sparkasse / credit card parsers. Ask me for
-these with made-up values (no real data); I run `pdftotext -layout` locally.
+Still open (I skipped it for now, Dec 2026), needed before the real Sparkasse / credit card
+parsers (not for 1.6):
+- **Which credit card** it is (issuing bank / card name) — decides the bill's PDF layout.
+- The layout of each real PDF — Sparkasse Kontoauszug and the credit card monthly bill:
+  transaction table column headings, date and amount formats, summary fields
+  (period, opening/closing balance, total due), whether the text is selectable.
+Ask me for these with made-up values (no real data); I run `pdftotext -layout` locally.
 
 ## Roadmap (12 weeks, evenings/weekends)
 
