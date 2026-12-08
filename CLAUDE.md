@@ -51,12 +51,45 @@ Full roadmap doc (Claude Docs): https://claude.ai/artifact/PagYivdNGH6kcs9XkJw1N
 | Receipts (later) | AI vision model; Tesseract OCR as fallback |
 | IDE | IntelliJ IDEA |
 
-## Current state — Phase 0 DONE (Dec 2026)
+## Current state — Phase 1 in progress (Dec 2026)
 
 Repo: `home-expense-tracker` on GitHub (public), branch `main`, CI green.
 Package: `io.github.hetal306.home_expense_tracker` (group `io.github.hetal306` in `build.gradle`).
 
-Done:
+Code layout (package by feature, all under the root package so Spring scans it):
+- `account/` — `Account`, `AccountType` (CHECKING, CREDIT_CARD), `AccountRepository`
+- `importing/` — `StatementImport` (table `imports`), `ImportStatus` (PENDING, COMPLETED, FAILED),
+  `StatementImportRepository` (`existsByFileHash`)
+- `transaction/` — `Transaction`, `TransactionRepository`
+  (`findByAccountIdAndBookingDateBetweenOrderByBookingDateAsc`, `existsByAccountIdAndFingerprint`),
+  `Fingerprint`
+- Tests: all in the root test package (`src/test/java/.../home_expense_tracker/`)
+
+Phase 1 done:
+- 1.0 Decided PDF import instead of CSV; CLAUDE.md added
+- 1.1 `V1__create_accounts_imports_transactions.sql`: `accounts`, `imports` (file_hash UNIQUE,
+  period, opening/closing balance, status CHECK, CHECK period_end >= period_start),
+  `transactions` (booking_date, amount NUMERIC(12,2) negative = out, description TEXT,
+  fingerprint VARCHAR(64), UNIQUE(account_id, fingerprint), index on (account_id, booking_date)).
+  Generic columns only; layout-specific columns (value date, foreign currency…) come in a later
+  migration once the PDF layouts are known.
+- 1.2 `Account` entity + `AccountRepositoryTest` (save/load, duplicate name rejected)
+- 1.3 `StatementImport` entity, `@ManyToOne(LAZY)` to Account, `markCompleted`/`markFailed`
+  instead of setters + `StatementImportRepositoryTest` (pending + linked, same file twice rejected,
+  balances stored via dirty checking, period end before start rejected)
+- 1.4 `Transaction` entity, `@ManyToOne(LAZY)` to Account and StatementImport; the account is
+  taken from the import in the constructor (can't mismatch) + `TransactionRepositoryTest`
+  (links, duplicate fingerprint rejected, same fingerprint OK on another account,
+  month query with boundary values and order)
+- 1.5 (in progress) `Fingerprint.of(date, amount, description, occurrence)`: SHA-256 of
+  `yyyy-MM-dd|amount(2 decimals)|NORMALISED DESCRIPTION|occurrence`; plain unit tests in
+  `FingerprintTest` incl. a golden value. Never change the algorithm once real data is stored.
+
+Repository-test pattern: `@SpringBootTest` + `@Import(TestcontainersConfiguration.class)`
++ `@Transactional` (rollback per test); `entityManager.flush()` + `clear()` before reading back;
+`saveAndFlush` + `DataIntegrityViolationException` for constraint tests.
+
+Phase 0 done:
 - 0.1 Tools: JDK 21, Git, Docker Desktop (Homebrew cask `docker-desktop`), IntelliJ, `gh` CLI
 - 0.2 Project generated with: Spring Web, Spring Data JPA, PostgreSQL Driver,
   Flyway, Validation, Actuator, Testcontainers
@@ -83,14 +116,17 @@ spring.jpa.open-in-view=false
 management.endpoint.health.show-details=always
 ```
 
-## NEXT STEP: Phase 1, Step 1.1
+## NEXT STEP: Phase 1, Step 1.6
 
-Design the first tables with a Flyway script `V1__...sql`: accounts, transactions, imports.
-Decided (Dec 2026): import from **PDF**, not CSV. Main German account is Sparkasse
-(PDF Kontoauszug); credit card arrives as a monthly PDF bill. HDFC (India) PDF later.
-Open question to settle first: the layout of each PDF — transaction table column headings,
-date and amount formats, header/summary fields (period, opening/closing balance),
-and whether the text is selectable. Ask me for these (no real data).
+Finish 1.5 (Fingerprint) if not committed yet, then 1.6: `StatementParser` interface
+(the common "plug" for every bank's PDF parser), tested with a fake PDF generated in the
+test with PDFBox, so no real statement is needed yet.
+
+Still open (I skipped it for now, Dec 2026): the layout of each real PDF — Sparkasse
+Kontoauszug and the credit card monthly bill: transaction table column headings,
+date and amount formats, summary fields (period, opening/closing balance), whether the
+text is selectable. Needed before the real Sparkasse / credit card parsers. Ask me for
+these with made-up values (no real data); I run `pdftotext -layout` locally.
 
 ## Roadmap (12 weeks, evenings/weekends)
 
@@ -140,6 +176,12 @@ and whether the text is selectable. Ask me for these (no real data).
   Run `gh auth status` before pushing; `gh auth switch` if the wrong account is active.
 - "Couldn't connect to server" on 8080 = app not running; 503 = app up but DB down.
 - Docker Desktop must be running for `docker compose`, Testcontainers and `./gradlew test`.
+- Use `VARCHAR`, not `CHAR`, in migrations: Hibernate `validate` rejects `CHAR` columns for `String`.
+- The entity for table `imports` is `StatementImport`, not `Import`: `Import` would clash with
+  Spring's `@Import` in tests. Package is `importing` (`import` is a Java keyword).
+- Identity ids have gaps (failed inserts use up numbers): never assert `id == 1`.
+- `BigDecimal`: assert with `isEqualByComparingTo`, not `isEqualTo` (1234.5 ≠ 1234.50 for equals).
+- Spring errors: read the `Caused by:` chain from the bottom; when many tests fail, look at the first.
 
 ## Useful commands
 
