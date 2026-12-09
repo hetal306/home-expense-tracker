@@ -84,6 +84,19 @@ Phase 1 done:
 - 1.5 `Fingerprint.of(date, amount, description, occurrence)`: SHA-256 of
   `yyyy-MM-dd|amount(2 decimals)|NORMALISED DESCRIPTION|occurrence`; plain unit tests in
   `FingerprintTest` incl. a golden value. Never change the algorithm once real data is stored.
+- 1.6 PDFBox 3.0.8; `PdfTextExtractor` (PDF bytes → non-blank text lines, sortByPosition;
+  `PdfReadException` for not-a-PDF / empty file / no text (scan) / password);
+  `StatementParser` interface (`supports(lines)`, `parse(lines)`) working on text lines, so
+  parsers are unit-tested with plain strings; records `ParsedStatement`, `ParsedTransaction`.
+  Tests generate PDFs with `TestPdfs` (umlauts and € survive extraction).
+- 1.7 `BalanceCheck.verify(statement)`: opening + sum of amounts = closing, no tolerance,
+  `compareTo` not `equals`; `SKIPPED_NO_BALANCES` if a balance isn't printed;
+  `BalanceMismatchException` with the difference.
+- 1.8 `AdvanziaCreditCardStatementParser` (`@Component`): regex per line type (period, ALTER SALDO,
+  transaction, NEUER SALDO → stop), other lines ignored (BalanceCheck is the safety net);
+  amounts and balances negated (bill = bank's view); `StatementParseException` if period or a
+  balance is missing. 7 unit tests on made-up lines. Lesson: BalanceCheck can't detect a global
+  sign flip (equation stays true), only the explicit sign tests can.
 
 Repository-test pattern: `@SpringBootTest` + `@Import(TestcontainersConfiguration.class)`
 + `@Transactional` (rollback per test); `entityManager.flush()` + `clear()` before reading back;
@@ -116,18 +129,37 @@ spring.jpa.open-in-view=false
 management.endpoint.health.show-details=always
 ```
 
-## NEXT STEP: Phase 1, Step 1.6
+## NEXT STEP: Phase 1, Step 1.9 — Sparkasse parser
 
-1.6: `StatementParser` interface (the common "plug" for every bank's PDF parser),
-tested with a fake PDF generated in the test with PDFBox, so no real statement is needed yet.
+Waiting for the Sparkasse Kontoauszug layout (see "Still open"). Then `POST /api/imports` wiring
+everything together, `GET /api/transactions`. Another credit card later = another parser class.
 
-Still open (I skipped it for now, Dec 2026), needed before the real Sparkasse / credit card
-parsers (not for 1.6):
-- **Which credit card** it is (issuing bank / card name) — decides the bill's PDF layout.
-- The layout of each real PDF — Sparkasse Kontoauszug and the credit card monthly bill:
-  transaction table column headings, date and amount formats, summary fields
-  (period, opening/closing balance, total due), whether the text is selectable.
-Ask me for these with made-up values (no real data); I run `pdftotext -layout` locally.
+Credit card layout — KNOWN (Dec 2026, checked with the real PDF locally; values below are made up):
+- Card: **Advanzia Bank S.A., "Gebührenfrei Mastercard Gold"**. PDF title "RECHNUNG", 2 pages,
+  text is selectable; transactions only on page 1 (longer months may spill to page 2: unknown yet).
+- What PDFBox (sortByPosition) gives us — columns collapse to SINGLE spaces:
+  ```
+  Abrechnung vom 02.10.2026 bis 01.11.2026 Rechnung vom 01.11.2026
+  Datum Beschreibung Ort Betrag EUR
+  ALTER SALDO 1.000,00
+  08.10.2026 SUPERMARKT MUSTER Musterstadt 40,00
+  10.10.2026 EINZAHLUNG -1.000,00
+  15.10.2026 SHOP XY - INR -500,00 (KURS 100,0000) www.shop.example -5,00
+  01.11.2026 NEUER SALDO 35,00
+  Mindestbetrag fällig am 20.11.2026 25,00
+  ```
+- Rules: one date `dd.MM.yyyy`; amount = last token, German format `1.234,56`, minus in front.
+  **Sign is the bank's view: positive = spending, negative = payment/refund** → the parser must
+  negate amounts AND balances for our convention (negative = money out / debt).
+  ALTER SALDO (no date) = opening, NEUER SALDO = closing; stop there (ignore Mindestbetrag line).
+  Description and Ort (city) can't be split by spacing → description = text between date and
+  amount. Foreign currency stays inside the description (`- INR 1000,00 (KURS 100,0000)`).
+  Balance check passes on the real bill with these rules (32 transactions).
+
+Still open:
+- The Sparkasse Kontoauszug layout (headings, date/amount format, opening/closing balance lines,
+  multi-line descriptions, page breaks). I paste structure with made-up values only;
+  real PDFs stay in `private-data/` (git-ignored).
 
 ## Roadmap (12 weeks, evenings/weekends)
 
