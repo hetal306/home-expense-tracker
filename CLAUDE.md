@@ -26,7 +26,10 @@ Full roadmap doc (Claude Docs): https://claude.ai/artifact/PagYivdNGH6kcs9XkJw1N
   so I can see what the code does by hand.
 - Include a "make it fail on purpose" check for new tests where it makes sense.
 - Every step ends with a commit; every phase ends with green CI.
-- Ask before making large changes; I want to type and understand the code myself.
+- **From step 1.9 on, Claude creates and edits the files directly in the project** and runs the
+  tests. **Claude never runs `git commit` / `git push`**: I review the diff and commit myself.
+  Still explain each file (what and why), so I understand the code I commit.
+- Ask before making large changes.
 
 ## My background (so you can pitch explanations right)
 
@@ -97,6 +100,12 @@ Phase 1 done:
   amounts and balances negated (bill = bank's view); `StatementParseException` if period or a
   balance is missing. 7 unit tests on made-up lines. Lesson: BalanceCheck can't detect a global
   sign flip (equation stays true), only the explicit sign tests can.
+- 1.9 `GermanFormat` (package-private: `DATE`, `AMOUNT` regex parts, `parseDate`, `parseAmount`),
+  Advanzia parser refactored to use it. `SparkasseStatementParser`: lines normalised (strip,
+  single spaces, split-date repair), multi-line descriptions via a pending transaction, page break
+  skipped from `Sparkasse …` footer to `Datum Erläuterung Betrag EUR`, stop at closing balance.
+  10 unit tests incl. all three traps. Checked locally on the real PDFs (counts only printed):
+  Kontoauszug 17 transactions PASSED, Advanzia 32 PASSED, print view not supported by any parser.
 
 Repository-test pattern: `@SpringBootTest` + `@Import(TestcontainersConfiguration.class)`
 + `@Transactional` (rollback per test); `entityManager.flush()` + `clear()` before reading back;
@@ -129,10 +138,13 @@ spring.jpa.open-in-view=false
 management.endpoint.health.show-details=always
 ```
 
-## NEXT STEP: Phase 1, Step 1.9 — Sparkasse parser
+## NEXT STEP: Phase 1, Step 1.10 — `POST /api/imports`
 
-Waiting for the Sparkasse Kontoauszug layout (see "Still open"). Then `POST /api/imports` wiring
-everything together, `GET /api/transactions`. Another credit card later = another parser class.
+Multipart PDF upload wiring everything together: file hash (duplicate file → reject) →
+`PdfTextExtractor` → the one parser whose `supports()` is true (none → clear error) →
+`BalanceCheck` → `Fingerprint` with occurrence counting → save `StatementImport` + transactions.
+REST Assured tests for good / empty / non-PDF / duplicate / unknown-layout files.
+Then `GET /api/transactions`. Another credit card later = another parser class.
 
 Credit card layout — KNOWN (Dec 2026, checked with the real PDF locally; values below are made up):
 - Card: **Advanzia Bank S.A., "Gebührenfrei Mastercard Gold"**. PDF title "RECHNUNG", 2 pages,
@@ -156,10 +168,53 @@ Credit card layout — KNOWN (Dec 2026, checked with the real PDF locally; value
   amount. Foreign currency stays inside the description (`- INR 1000,00 (KURS 100,0000)`).
   Balance check passes on the real bill with these rules (32 transactions).
 
-Still open:
-- The Sparkasse Kontoauszug layout (headings, date/amount format, opening/closing balance lines,
-  multi-line descriptions, page breaks). I paste structure with made-up values only;
-  real PDFs stay in `private-data/` (git-ignored).
+Sparkasse "Transactions - Print view" (online banking Umsätze export, English UI) — CHECKED
+(Dec 2026, real PDF locally; values below made up). NOT the official Kontoauszug:
+- Header: `Sparkasse`, branch name, `Transactions - Print view`, IBAN + balance,
+  `Number of transactions 20`, `Time Period 01.09.2026-30.09.2026`,
+  `Account balance as of 30.09.2026: 1.500,00 EUR *` (top = CLOSING balance).
+  Last page ends with `Account balance as of 30.09.2026: 1.000,00 EUR` (bottom = OPENING balance,
+  same label and date!). Newest transaction first. "This printout is not legally binding."
+- Each transaction is a multi-line block; the one "anchor" line holds both dates (Entry, Value,
+  `dd.MM.yy`) and the amount (`-1.234,56 EUR`, minus in front, our sign already):
+  ```
+  REWE MARKT GMBH
+  MUSTERSTADT/DE 05.09.26 05.09.26 -20,00 EUR
+  2026-09-04T18:00 Debitk.1 2099-01 | 2026-09-04T18:00
+  ```
+  Text after `|` repeats the purpose. PDFBox gives NO blank lines between blocks (and
+  addMoreFormatting paragraphs are unreliable), so block boundaries can't be found from text lines.
+- Verified on the real export: anchor count = "Number of transactions"; bottom balance + sum = top balance.
+- Decision: NOT supported for now; we use the official Kontoauszug (below). Maybe later.
+
+Sparkasse Kontoauszug (official, Postfach) — CHECKED (Dec 2026, real PDF locally; made-up values):
+- 4 pages: pages 1–2 transactions, pages 3–4 Anlagen (Rechnungsabschluss, Entgeltabschluss) —
+  those contain look-alike lines (`Kontostand in EUR am 30.09.2026 1.000,00 +`, `8,00-`): stop at
+  the closing balance and never read them.
+- What PDFBox gives us (columns sometimes keep runs of spaces):
+  ```
+  Kontoauszug 10/2026 Seite 1 von 3
+  Datum Erläuterung Betrag EUR
+  Kontostand am 01.09.2026, Auszug Nr.   7            1.000,00
+  03.09.2026 Überweisung online              -700,00
+  Vermieter GmbH Miete September DATUM 02.09.2026, 10.00
+  UHR -000000001-20260902100000
+  15.09.2026 GutschriftÜberweisung                12,00
+  Max Freund Essen
+   0 1.10.2026 Entgeltabrechnung                -8,00     <- PDFBox glitch: "01.10.2026" split!
+  siehe Anlage Nr. 2
+  Kontostand am 01.10.2026 um 06:15 Uhr            304,00
+  ```
+- Rules: transaction line = `dd.MM.yyyy <Buchungsart> <amount>`, amount at end, German format,
+  minus in front, already OUR sign (no flip). Following lines until the next transaction = rest of
+  the description. Opening = `Kontostand am <date>, Auszug Nr. N <amount>`, closing =
+  `Kontostand am <date> um HH:MM Uhr <amount>`. Period = opening date .. closing date.
+- Page break between transactions: footer (`Sparkasse <Name>`, address, `Amtsgericht…`), then
+  header (`S Sparkasse`, `Kontoauszug 10/2026 Seite 2 von 3`, `Giro … IBAN, Name`,
+  `Datum Erläuterung Betrag EUR`) — must NOT be glued onto the previous description.
+- Leading-date glitch: on the real PDF a strict date regex misses 1 of 17 transactions → balance
+  off by exactly that amount. With the glitch handled: opening + sum = closing exactly.
+  `Pflichtinformation / Wert: 30.09.2026  0,00` is a 0,00 transaction (keep it, harmless).
 
 ## Roadmap (12 weeks, evenings/weekends)
 
@@ -195,6 +250,10 @@ Still open:
 
 - **Never commit real statements or receipts.** Real files go in `private-data/` (git-ignored).
   Sample data (made up) goes in `src/test/resources/samples/`.
+- **No value from a real PDF in the repo — not even "harmless" ones** (amounts, city, dates,
+  times, reference numbers, exchange rates, statement numbers). Examples in CLAUDE.md, tests and
+  code comments copy only the line SHAPE and use invented values (Musterstadt, round amounts).
+  The repo is public.
 - Tables are created only by Flyway; Hibernate only validates (`ddl-auto=validate`).
 - Keep Testcontainers image version equal to `compose.yaml` (postgres:17).
 - Don't hard-code secrets; local dev password only.

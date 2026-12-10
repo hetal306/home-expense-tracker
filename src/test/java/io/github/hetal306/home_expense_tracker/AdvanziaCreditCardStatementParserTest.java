@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AdvanziaCreditCardStatementParserTest {
 
     // A MADE-UP bill in the exact shape PDFBox produces (columns collapsed to single spaces).
+    // All names, amounts, rates and dates are invented; only the line SHAPES come from a real bill.
     // It adds up: 1.000,00 + 40,00 - 1.000,00 - 5,00 = 35,00
     private static final List<String> BILL = List.of(
             "RECHNUNG",

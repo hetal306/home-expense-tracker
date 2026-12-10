@@ -4,11 +4,16 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+// Static imports: lets us write DATE instead of GermanFormat.DATE.
+import static io.github.hetal306.home_expense_tracker.importing.GermanFormat.AMOUNT;
+import static io.github.hetal306.home_expense_tracker.importing.GermanFormat.DATE;
+import static io.github.hetal306.home_expense_tracker.importing.GermanFormat.parseAmount;
+import static io.github.hetal306.home_expense_tracker.importing.GermanFormat.parseDate;
 
 /**
  * Reads the monthly bill of the Advanzia "Gebührenfrei Mastercard Gold".
@@ -18,6 +23,7 @@ import java.util.regex.Pattern;
  * ALTER SALDO 1.000,00
  * 08.10.2026 SUPERMARKT MUSTER Musterstadt 40,00
  * 01.11.2026 NEUER SALDO 35,00
+ * (all values made up)
  *
  * @Component: Spring creates one instance, so the import service (a later step) can get
  * "all StatementParsers" injected and ask each one supports(lines).
@@ -25,21 +31,13 @@ import java.util.regex.Pattern;
 @Component
 public class AdvanziaCreditCardStatementParser implements StatementParser {
 
-    // Building blocks for the patterns. Each (...) is a "group" we can read out later.
-    // A date like 08.10.2026. In a regex "." means "any character", so a real dot is written \\.
-    private static final String DATE = "(\\d{2}\\.\\d{2}\\.\\d{4})";
-    // A German amount like 40,00 or -1.000,00: optional minus, 1–3 digits,
-    // then any number of ".000" groups, then a comma and exactly 2 decimals.
-    private static final String AMOUNT = "(-?\\d{1,3}(?:\\.\\d{3})*,\\d{2})";
-
+    // DATE and AMOUNT come from GermanFormat (shared with the Sparkasse parser).
     // We use matcher.matches(), which means "the WHOLE line must fit the pattern".
     private static final Pattern PERIOD = Pattern.compile("Abrechnung vom " + DATE + " bis " + DATE + ".*");
     private static final Pattern OPENING = Pattern.compile("ALTER SALDO " + AMOUNT);
     private static final Pattern CLOSING = Pattern.compile(DATE + " NEUER SALDO " + AMOUNT);
     // date, then the description (anything, group 2), then the amount at the very end (group 3).
     private static final Pattern TRANSACTION = Pattern.compile(DATE + " (.+) " + AMOUNT);
-
-    private static final DateTimeFormatter GERMAN_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
     @Override
     public boolean supports(List<String> lines) {
@@ -64,22 +62,22 @@ public class AdvanziaCreditCardStatementParser implements StatementParser {
             Matcher transactionLine = TRANSACTION.matcher(line);
 
             if (periodStart == null && periodLine.matches()) {
-                periodStart = germanDate(periodLine.group(1));
-                periodEnd = germanDate(periodLine.group(2));
+                periodStart = parseDate(periodLine.group(1));
+                periodEnd = parseDate(periodLine.group(2));
 
             } else if (opening == null && openingLine.matches()) {
-                opening = toOurSign(germanAmount(openingLine.group(1)));
+                opening = toOurSign(parseAmount(openingLine.group(1)));
 
             } else if (opening != null && closingLine.matches()) {
                 // ORDER MATTERS: "01.11.2026 NEUER SALDO 35,00" would ALSO match TRANSACTION,
                 // so we must check for the closing line first.
-                closing = toOurSign(germanAmount(closingLine.group(2)));
+                closing = toOurSign(parseAmount(closingLine.group(2)));
                 break;  // the table ends here; "Mindestbetrag ..." etc. below is not a transaction
 
             } else if (opening != null && transactionLine.matches()) {
                 transactions.add(new ParsedTransaction(
-                        germanDate(transactionLine.group(1)),
-                        toOurSign(germanAmount(transactionLine.group(3))),
+                        parseDate(transactionLine.group(1)),
+                        toOurSign(parseAmount(transactionLine.group(3))),
                         transactionLine.group(2).strip()));
             }
             // Anything else (address, headings, footers) is ignored.
@@ -97,17 +95,6 @@ public class AdvanziaCreditCardStatementParser implements StatementParser {
         }
         // List.copyOf = an unmodifiable copy, so nobody can change the parsed result later by accident.
         return new ParsedStatement(periodStart, periodEnd, opening, closing, List.copyOf(transactions));
-    }
-
-    private static LocalDate germanDate(String text) {
-        return LocalDate.parse(text, GERMAN_DATE);
-    }
-
-    /**
-     * "1.234,56" -> 1234.56, "-5,00" -> -5.00. Drop the thousands dots, then turn the comma into a dot.
-     */
-    private static BigDecimal germanAmount(String text) {
-        return new BigDecimal(text.replace(".", "").replace(",", "."));
     }
 
     /**
