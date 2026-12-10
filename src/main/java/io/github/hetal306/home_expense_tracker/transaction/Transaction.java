@@ -1,6 +1,7 @@
 package io.github.hetal306.home_expense_tracker.transaction;
 
 import io.github.hetal306.home_expense_tracker.account.Account;
+import io.github.hetal306.home_expense_tracker.category.Category;
 import io.github.hetal306.home_expense_tracker.importing.StatementImport;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -52,6 +53,11 @@ public class Transaction {
     // Duplicate detector, see Fingerprint.
     @Column(nullable = false, length = 64)
     private String fingerprint;
+
+    // null = not categorised yet (every imported transaction starts like this).
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id")
+    private Category category;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -105,6 +111,17 @@ public class Transaction {
 
     public String getFingerprint() {
         return fingerprint;
+    }
+
+    public Category getCategory() {
+        return category;
+    }
+
+    /**
+     * Puts the transaction into a category (by the rule engine or a manual fix, later in Phase 2).
+     */
+    public void categorise(Category category) {
+        this.category = category;
     }
 
     public OffsetDateTime getCreatedAt() {

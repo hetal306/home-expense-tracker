@@ -59,7 +59,7 @@ Full roadmap doc (Claude Docs): https://claude.ai/artifact/PagYivdNGH6kcs9XkJw1N
 | Receipts (later) | AI vision model; Tesseract OCR as fallback |
 | IDE | IntelliJ IDEA |
 
-## Current state — Phase 1 done, Phase 2 next (Dec 2026)
+## Current state — Phase 1 done, Phase 2 in progress (Dec 2026)
 
 Repo: `home-expense-tracker` on GitHub (public), branch `main`, CI green.
 Package: `io.github.hetal306.home_expense_tracker` (group `io.github.hetal306` in `build.gradle`).
@@ -76,6 +76,8 @@ Code layout (package by feature, all under the root package so Spring scans it):
   `existsByAccountIdAndFingerprint`), `TransactionService`, `TransactionController`
   (`/api/transactions`), `TransactionResponse`,
   `Fingerprint`
+- `category/` — `Category` (table `categories`), `CategoryKind` (EXPENSE, INCOME, TRANSFER),
+  `CategoryRepository` (`findByName`)
 - `web/` — `ApiExceptionHandler`: the ONE `@RestControllerAdvice` for all controllers
 - Tests: all in the root test package (`src/test/java/.../home_expense_tracker/`)
 
@@ -160,6 +162,20 @@ clash with other tests' "Sparkasse Giro" account. `RequestSpecBuilder` with port
 `jsonConfig().numberReturnType(io.restassured.common.config.NumberReturnType.BIG_DECIMAL)` (the
 `JsonPathConfig.NumberReturnType` one is deprecated in 6.x); money asserted with `comparesEqualTo`.
 
+Phase 2 done:
+- 2.1 `V2__create_categories.sql`: `categories` (name VARCHAR(50) UNIQUE, kind CHECK EXPENSE /
+  INCOME / TRANSFER) with 16 defaults inserted by the migration (13 EXPENSE incl. Groceries, Rent,
+  Utilities, Bank fees, Cash withdrawal, Other expenses; INCOME: Salary, Other income; TRANSFER:
+  Own transfer). TRANSFER = money between own accounts (Giro pays the card bill): left out of the
+  monthly summary, or it counts twice. `transactions.category_id` nullable FK (NULL = not
+  categorised; every import starts so) + index. `Transaction.category` (`@ManyToOne(LAZY)`, optional),
+  `getCategory()`, `categorise(Category)`. API responses don't show the category yet.
+  `CategoryRepositoryTest` (7): defaults/count, kinds, duplicate name, new transaction uncategorised,
+  categorise + read back, category in use can't be deleted. Lesson: that last test needs
+  `entityManager.clear()` first, else Hibernate refuses in memory (TransientPropertyValueException)
+  and the DB foreign key is never reached. Make-it-fail: entity column name ≠ table → all 7 fail
+  with "Schema validation: missing column" (ddl-auto=validate); Own transfer as EXPENSE → 1 fails.
+
 Phase 0 done:
 - 0.1 Tools: JDK 21, Git, Docker Desktop (Homebrew cask `docker-desktop`), IntelliJ, `gh` CLI
 - 0.2 Project generated with: Spring Web, Spring Data JPA, PostgreSQL Driver,
@@ -188,13 +204,13 @@ spring.servlet.multipart.max-file-size=1MB
 management.endpoint.health.show-details=always
 ```
 
-## NEXT STEP: Phase 2, Step 2.1 — default categories
+## NEXT STEP: Phase 2, Step 2.2 — categorisation rules table
 
-Phase 1 wrapped up: README roadmap ticked, "Use the API" section added (curl for both endpoints).
-Optional anytime: upload the real PDFs locally (curl) and look at `GET /api/transactions` for a
-real month (local DB only).
-2.1: V2 migration with a `categories` table + default categories, nullable `category_id` on
-`transactions`. Another credit card later = another parser class.
+V3 migration: `category_rules` (e.g. "description contains REWE → Groceries"): pattern text,
+`category_id` FK, maybe account filter and priority; decide matching (case-insensitive contains on
+the normalised description?) and what happens when two rules match. Entity + repository + tests.
+Then 2.3 rule engine on import, 2.4 `PATCH /api/transactions/{id}` (manual fix creates a rule),
+2.5 `GET /api/summary?month=YYYY-MM` (TRANSFER left out). Another credit card later = another parser.
 
 Credit card layout — KNOWN (Dec 2026, checked with the real PDF locally; values below are made up):
 - Card: **Advanzia Bank S.A., "Gebührenfrei Mastercard Gold"**. PDF title "RECHNUNG", 2 pages,
