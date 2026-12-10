@@ -1,5 +1,6 @@
 package io.github.hetal306.home_expense_tracker.importing;
 
+import io.github.hetal306.home_expense_tracker.account.AccountType;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -52,6 +53,15 @@ public class SparkasseStatementParser implements StatementParser {
     // and the next page's table starts after this heading.
     private static final String PAGE_FOOTER_START = "Sparkasse ";
     private static final String TABLE_HEADING = "Datum Erläuterung Betrag EUR";
+
+    // Every Kontoauszug this parser reads belongs to this account (created on the first upload).
+    private static final AccountDetails ACCOUNT =
+            new AccountDetails("Sparkasse Giro", AccountType.CHECKING, "Sparkasse", "EUR");
+
+    @Override
+    public AccountDetails account() {
+        return ACCOUNT;
+    }
 
     @Override
     public boolean supports(List<String> lines) {

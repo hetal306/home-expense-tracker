@@ -1,5 +1,6 @@
 package io.github.hetal306.home_expense_tracker.importing;
 
+import io.github.hetal306.home_expense_tracker.account.AccountType;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -25,7 +26,7 @@ import static io.github.hetal306.home_expense_tracker.importing.GermanFormat.par
  * 01.11.2026 NEUER SALDO 35,00
  * (all values made up)
  *
- * @Component: Spring creates one instance, so the import service (a later step) can get
+ * @Component: Spring creates one instance, so StatementImportService can get
  * "all StatementParsers" injected and ask each one supports(lines).
  */
 @Component
@@ -38,6 +39,15 @@ public class AdvanziaCreditCardStatementParser implements StatementParser {
     private static final Pattern CLOSING = Pattern.compile(DATE + " NEUER SALDO " + AMOUNT);
     // date, then the description (anything, group 2), then the amount at the very end (group 3).
     private static final Pattern TRANSACTION = Pattern.compile(DATE + " (.+) " + AMOUNT);
+
+    // Every bill this parser reads belongs to this account (created on the first upload).
+    private static final AccountDetails ACCOUNT =
+            new AccountDetails("Advanzia Mastercard", AccountType.CREDIT_CARD, "Advanzia Bank", "EUR");
+
+    @Override
+    public AccountDetails account() {
+        return ACCOUNT;
+    }
 
     @Override
     public boolean supports(List<String> lines) {

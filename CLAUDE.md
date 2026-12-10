@@ -62,7 +62,8 @@ Package: `io.github.hetal306.home_expense_tracker` (group `io.github.hetal306` i
 Code layout (package by feature, all under the root package so Spring scans it):
 - `account/` — `Account`, `AccountType` (CHECKING, CREDIT_CARD), `AccountRepository`
 - `importing/` — `StatementImport` (table `imports`), `ImportStatus` (PENDING, COMPLETED, FAILED),
-  `StatementImportRepository` (`existsByFileHash`)
+  `StatementImportRepository` (`existsByFileHash`), PDF extraction, parsers, `BalanceCheck`,
+  `StatementImportService`, `StatementImportController` (`/api/imports`), `ImportExceptionHandler`
 - `transaction/` — `Transaction`, `TransactionRepository`
   (`findByAccountIdAndBookingDateBetweenOrderByBookingDateAsc`, `existsByAccountIdAndFingerprint`),
   `Fingerprint`
@@ -106,10 +107,35 @@ Phase 1 done:
   skipped from `Sparkasse …` footer to `Datum Erläuterung Betrag EUR`, stop at closing balance.
   10 unit tests incl. all three traps. Checked locally on the real PDFs (counts only printed):
   Kontoauszug 17 transactions PASSED, Advanzia 32 PASSED, print view not supported by any parser.
+- 1.10 `POST /api/imports` (multipart part `file`, 201 + `ImportResult` JSON).
+  `StatementParser.account()` returns `AccountDetails` (Sparkasse → "Sparkasse Giro" CHECKING,
+  Advanzia → "Advanzia Mastercard" CREDIT_CARD); account found by name or created on first upload
+  (no account in the request). **Decided (Dec 2026): keep the parser picking the account**; revisit
+  only if a second account at the same bank appears (then: account in the upload + accounts API).
+  `StatementImportService` (`@Transactional`, all checks before the
+  first write): empty → hash → `existsByFileHash` → extract → exactly one parser (0 → 422 listing
+  supported accounts, >1 → bug, 500) → parse → BalanceCheck → save account/import/transactions.
+  Occurrence = count of the same occurrence-1 fingerprint within the statement; a fingerprint already
+  stored for the account is skipped (`duplicatesSkipped`). Failed uploads store NOTHING (no FAILED
+  row: unknown layout has no account, and a stored hash would block re-upload after a parser fix).
+  `ImportExceptionHandler` (`@RestControllerAdvice` extends `ResponseEntityExceptionHandler`) →
+  Problem Details (`application/problem+json`, title + detail): PdfReadException 400,
+  DuplicateImportException 409, UnsupportedStatementException / StatementParseException /
+  BalanceMismatchException 422 (+ `difference`), missing part 400, > 1 MB 413.
+  `ImportEndpointTest`: 12 REST Assured tests (2 statements, identical lines kept, re-download
+  skipped, same file, empty, non-PDF, scan, unknown layout, balance mismatch saves nothing,
+  missing part, too large). Make-it-fail: occurrence fixed at 1 → 3 tests fail; balance check moved
+  after the saves → still green thanks to `@Transactional` rollback, fails once that is removed too.
 
 Repository-test pattern: `@SpringBootTest` + `@Import(TestcontainersConfiguration.class)`
 + `@Transactional` (rollback per test); `entityManager.flush()` + `clear()` before reading back;
 `saveAndFlush` + `DataIntegrityViolationException` for constraint tests.
+
+API-test pattern: `@SpringBootTest(RANDOM_PORT)`, NOT `@Transactional` (the server thread commits),
+so `@AfterEach` deletes transactions → imports → accounts (`deleteAllInBatch`); leftovers would
+clash with other tests' "Sparkasse Giro" account. `RequestSpecBuilder` with port, base path and
+`jsonConfig().numberReturnType(io.restassured.common.config.NumberReturnType.BIG_DECIMAL)` (the
+`JsonPathConfig.NumberReturnType` one is deprecated in 6.x); money asserted with `comparesEqualTo`.
 
 Phase 0 done:
 - 0.1 Tools: JDK 21, Git, Docker Desktop (Homebrew cask `docker-desktop`), IntelliJ, `gh` CLI
@@ -135,16 +161,17 @@ spring.datasource.username=expense
 spring.datasource.password=expense
 spring.jpa.hibernate.ddl-auto=validate
 spring.jpa.open-in-view=false
+spring.servlet.multipart.max-file-size=1MB
 management.endpoint.health.show-details=always
 ```
 
-## NEXT STEP: Phase 1, Step 1.10 — `POST /api/imports`
+## NEXT STEP: Phase 1, Step 1.11 — `GET /api/transactions`
 
-Multipart PDF upload wiring everything together: file hash (duplicate file → reject) →
-`PdfTextExtractor` → the one parser whose `supports()` is true (none → clear error) →
-`BalanceCheck` → `Fingerprint` with occurrence counting → save `StatementImport` + transactions.
-REST Assured tests for good / empty / non-PDF / duplicate / unknown-layout files.
-Then `GET /api/transactions`. Another credit card later = another parser class.
+List stored transactions with filters `month=YYYY-MM` and `accountId` (uses
+`findByAccountIdAndBookingDateBetweenOrderByBookingDateAsc`); return a small response record, not
+the entity (lazy relations). Decide: is `accountId` required or optional (all accounts)? Bad month
+format → 400 Problem Detail. REST Assured tests: upload a made-up statement first, then query.
+Phase 1 ends with green CI. Another credit card later = another parser class.
 
 Credit card layout — KNOWN (Dec 2026, checked with the real PDF locally; values below are made up):
 - Card: **Advanzia Bank S.A., "Gebührenfrei Mastercard Gold"**. PDF title "RECHNUNG", 2 pages,

@@ -19,4 +19,9 @@ public interface StatementParser {
      * Turn the text lines into dates, amounts and balances.
      */
     ParsedStatement parse(List<String> lines);
+
+    /**
+     * The account every statement of this kind belongs to, e.g. "Sparkasse Giro".
+     */
+    AccountDetails account();
 }
