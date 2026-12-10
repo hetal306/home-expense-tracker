@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// Static imports: lets us write DATE instead of GermanFormat.DATE.
 import static io.github.hetal306.home_expense_tracker.importing.GermanFormat.AMOUNT;
 import static io.github.hetal306.home_expense_tracker.importing.GermanFormat.DATE;
 import static io.github.hetal306.home_expense_tracker.importing.GermanFormat.parseAmount;
@@ -25,19 +24,15 @@ import static io.github.hetal306.home_expense_tracker.importing.GermanFormat.par
  * 08.10.2026 SUPERMARKT MUSTER Musterstadt 40,00
  * 01.11.2026 NEUER SALDO 35,00
  * (all values made up)
- *
- * @Component: Spring creates one instance, so StatementImportService can get
- * "all StatementParsers" injected and ask each one supports(lines).
  */
 @Component
 public class AdvanziaCreditCardStatementParser implements StatementParser {
 
-    // DATE and AMOUNT come from GermanFormat (shared with the Sparkasse parser).
-    // We use matcher.matches(), which means "the WHOLE line must fit the pattern".
+    // Each pattern must match the WHOLE line (matcher.matches()).
     private static final Pattern PERIOD = Pattern.compile("Abrechnung vom " + DATE + " bis " + DATE + ".*");
     private static final Pattern OPENING = Pattern.compile("ALTER SALDO " + AMOUNT);
     private static final Pattern CLOSING = Pattern.compile(DATE + " NEUER SALDO " + AMOUNT);
-    // date, then the description (anything, group 2), then the amount at the very end (group 3).
+    // Description and city (Ort) can't be told apart by spacing, so both stay in the description.
     private static final Pattern TRANSACTION = Pattern.compile(DATE + " (.+) " + AMOUNT);
 
     // Every bill this parser reads belongs to this account (created on the first upload).
@@ -103,7 +98,6 @@ public class AdvanziaCreditCardStatementParser implements StatementParser {
         if (closing == null) {
             throw new StatementParseException("Advanzia bill: closing balance 'NEUER SALDO' not found.");
         }
-        // List.copyOf = an unmodifiable copy, so nobody can change the parsed result later by accident.
         return new ParsedStatement(periodStart, periodEnd, opening, closing, List.copyOf(transactions));
     }
 

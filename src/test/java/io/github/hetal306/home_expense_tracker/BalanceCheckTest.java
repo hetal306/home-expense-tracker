@@ -14,9 +14,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * Plain unit tests: no Spring, no database, no PDF.
- */
 class BalanceCheckTest {
 
     /**

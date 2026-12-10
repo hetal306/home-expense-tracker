@@ -8,8 +8,7 @@ import java.time.LocalDate;
  * {"id": 7, "accountId": 1, "account": "Sparkasse Giro", "bookingDate": "2026-02-05",
  *  "amount": -4.00, "currency": "EUR", "description": "Kartenzahlung Bäckerei Muster"}
  * <p>
- * A record instead of the entity: we choose exactly which fields leave the server
- * (no fingerprint, no import internals), and no lazy relation is touched while writing JSON.
+ * Not the entity: only these fields leave the server (no fingerprint, no import internals).
  */
 public record TransactionResponse(
         Long id,

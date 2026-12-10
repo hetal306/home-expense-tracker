@@ -12,18 +12,22 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.OffsetDateTime;
 
-@Entity                      // "Hibernate, this class maps to a table"
-@Table(name = "accounts")    // ...this table (the default would be "account")
+/**
+ * One bank account or credit card, e.g. "Sparkasse Giro". Maps to the "accounts" table.
+ * Created automatically on the first upload of a statement for it (see StatementImportService).
+ */
+@Entity
+@Table(name = "accounts")
 public class Account {
 
-    @Id                                                  // primary key
-    @GeneratedValue(strategy = GenerationType.IDENTITY)  // the DB generates it (GENERATED ALWAYS AS IDENTITY)
-    private Long id;                                     // Long, not long: it's null until saved
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
     @Column(nullable = false, length = 100, unique = true)
     private String name;
 
-    @Enumerated(EnumType.STRING)   // store "CHECKING", not 0. With numbers, reordering the enum would corrupt data.
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private AccountType type;
 
@@ -33,19 +37,13 @@ public class Account {
     @Column(nullable = false, length = 3)
     private String currency;
 
-    @CreationTimestamp                       // Hibernate fills this with "now" on insert
+    @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
-    private OffsetDateTime createdAt;        // OffsetDateTime <-> TIMESTAMPTZ
+    private OffsetDateTime createdAt;
 
-    /**
-     * JPA needs a no-argument constructor to create objects from rows. protected = only JPA should use it.
-     */
     protected Account() {
     }
 
-    /**
-     * The constructor our code uses. No id or createdAt: those are generated.
-     */
     public Account(String name, AccountType type, String bank, String currency) {
         this.name = name;
         this.type = type;
@@ -53,7 +51,6 @@ public class Account {
         this.currency = currency;
     }
 
-    // Getters only, no setters yet: we'll add them when something really needs to change a field.
     public Long getId() {
         return id;
     }

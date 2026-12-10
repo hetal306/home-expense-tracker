@@ -89,8 +89,6 @@ class SparkasseStatementParserTest {
     void readsAllTransactionsInOrder() {
         List<ParsedTransaction> transactions = parser.parse(STATEMENT).transactions();
 
-        // extracting(...) pulls one value out of each element, like map() in streams.
-        // toPlainString() turns the BigDecimal into text, so "-700.00" is compared exactly.
         assertThat(transactions)
                 .extracting(t -> t.amount().toPlainString())
                 .containsExactly("-700.00", "12.00", "2500.00", "0.00", "-8.00");

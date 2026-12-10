@@ -36,11 +36,9 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 
 /**
- * End-to-end tests for GET /api/transactions.
- * <p>
- * Arrange through the repositories (fast, exact data), act and assert through HTTP.
- * Like ImportEndpointTest: not @Transactional, so the data is committed and visible to the server,
- * and @AfterEach cleans up.
+ * End-to-end tests for GET /api/transactions. Data is arranged through the repositories, then
+ * read through HTTP. Not @Transactional (the server must see committed data), so cleanDatabase() empties
+ * the tables.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -104,7 +102,6 @@ class TransactionEndpointTest {
                 .when().get()
                 .then().log().ifValidationFails()
                 .statusCode(200)
-                // contains(...) = exactly these, in exactly this order.
                 // Same day (14th): stored order, flowers before card.
                 .body("description", contains(
                         "First day of February", "Valentine flowers", "Valentine card", "Last day of February"))
@@ -120,7 +117,7 @@ class TransactionEndpointTest {
                 .then().log().ifValidationFails()
                 .statusCode(200)
                 .body("[3].id", notNullValue())
-                .body("[3].accountId", equalTo(giro.getId().intValue()))   // small JSON integers come back as Integer
+                .body("[3].accountId", equalTo(giro.getId().intValue()))
                 .body("[3].account", equalTo("Test Giro"))
                 .body("[3].bookingDate", equalTo("2026-02-28"))
                 .body("[3].amount", comparesEqualTo(new BigDecimal("1500.00")))
@@ -174,7 +171,6 @@ class TransactionEndpointTest {
                 .body("detail", containsString("month"));
     }
 
-    // One test method, run once per value. Each run shows up separately in the report.
     @ParameterizedTest
     @ValueSource(strings = {"2026-13", "2026-2", "02-2026", "february", ""})
     void invalidMonthIsRejected(String month) {

@@ -120,7 +120,6 @@ class TransactionRepositoryTest {
                 .findByAccountIdAndBookingDateBetweenOrderByBookingDateAscIdAsc(
                         giro.getId(), LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30));
 
-        // containsExactly checks the elements AND their order.
         assertThat(november)
                 .extracting(Transaction::getDescription)
                 .containsExactly("1 Nov", "15 Nov", "30 Nov");

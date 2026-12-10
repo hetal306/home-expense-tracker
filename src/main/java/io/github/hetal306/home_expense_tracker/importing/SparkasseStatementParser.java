@@ -37,16 +37,14 @@ public class SparkasseStatementParser implements StatementParser {
     // "Kontoauszug 10/2026 Seite 1 von 3": only used to recognise the document.
     private static final Pattern STATEMENT_TITLE =
             Pattern.compile("Kontoauszug \\d{1,2}/\\d{4} Seite \\d+ von \\d+");
-    // Group 1 = date, group 2 = amount. "\\." is a real dot, "\\d+" one or more digits.
     private static final Pattern OPENING =
             Pattern.compile("Kontostand am " + DATE + ", Auszug Nr\\. \\d+ " + AMOUNT);
     private static final Pattern CLOSING =
             Pattern.compile("Kontostand am " + DATE + " um \\d{2}:\\d{2} Uhr " + AMOUNT);
-    // Group 1 = date, group 2 = booking type ("Lastschrift", "Überweisung online"...), group 3 = amount.
+    // Date, booking type ("Lastschrift", "Überweisung online"...), amount.
     private static final Pattern TRANSACTION = Pattern.compile(DATE + " (.+) " + AMOUNT);
 
     // PDFBox sometimes splits the first two digits of a date: "0 1.10.2026 Entgeltabrechnung -8,00".
-    // Group 1 = the lonely first digit, group 2 = the rest of the date (+ the space after it).
     private static final Pattern SPLIT_DATE = Pattern.compile("^(\\d) (\\d\\.\\d{2}\\.\\d{4} )");
 
     // A page break inside the table: the footer starts with "Sparkasse <name>",
@@ -137,41 +135,41 @@ public class SparkasseStatementParser implements StatementParser {
             throw new StatementParseException(
                     "Sparkasse statement: closing balance 'Kontostand am ... um ... Uhr' not found.");
         }
-        // List.copyOf = an unmodifiable copy, so nobody can change the parsed result later by accident.
         return new ParsedStatement(periodStart, periodEnd, opening, closing, List.copyOf(transactions));
     }
 
     /**
      * Makes PDFBox output predictable before we match it:
-     * 1. strip() removes spaces at both ends (PDFBox sometimes adds a leading space)
+     * 1. spaces at both ends removed (PDFBox sometimes adds a leading space)
      * 2. runs of spaces become one space ("Auszug Nr.   7      1.000,00" -> "Auszug Nr. 7 1.000,00")
      * 3. a split date is repaired ("0 1.10.2026 ..." -> "01.10.2026 ...")
      */
     private static String normalise(String line) {
         String singleSpaced = line.strip().replaceAll("\\s+", " ");
-        // "$1$2" = group 1 directly followed by group 2, i.e. the same text without the space.
         return SPLIT_DATE.matcher(singleSpaced).replaceFirst("$1$2");
     }
 
     /**
      * A transaction whose description may still grow, because its next lines haven't been read yet.
-     * "private static" nested class: a helper only this parser uses.
      */
     private static final class PendingTransaction {
         private final LocalDate bookingDate;
         private final BigDecimal amount;
-        private final StringBuilder description;  // StringBuilder: a String we can keep appending to
+        private final StringBuilder description;
 
+        // Starts with the transaction line: date, amount, and the booking type as first text.
         PendingTransaction(LocalDate bookingDate, BigDecimal amount, String bookingType) {
             this.bookingDate = bookingDate;
             this.amount = amount;
             this.description = new StringBuilder(bookingType);
         }
 
+        // A following line (payee, purpose...) is appended with a space.
         void addDescriptionLine(String line) {
             description.append(' ').append(line);
         }
 
+        // Called when the next transaction (or the closing balance) starts: this one is complete.
         ParsedTransaction toParsed() {
             return new ParsedTransaction(bookingDate, amount, description.toString());
         }

@@ -5,10 +5,7 @@ import java.time.LocalDate;
 
 /**
  * One transaction line as read from a statement, before it is saved.
- * <p>
- * A "record" (Java 16+) is a short way to write an immutable data class:
- * Java generates the constructor, getters (bookingDate(), amount(), ...),
- * equals(), hashCode() and toString() for you.
+ * Amount in our sign: negative = money out.
  */
 public record ParsedTransaction(LocalDate bookingDate, BigDecimal amount, String description) {
 }

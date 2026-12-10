@@ -10,39 +10,40 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Turns PDF bytes into text lines. Knows nothing about banks.
- *
- * @Component = Spring creates one instance and can inject it where needed (the upload step, later).
- * In tests we can still just write "new PdfTextExtractor()".
+ * Turns PDF bytes into text lines. Knows nothing about banks: the parsers work on these lines.
  */
 @Component
 public class PdfTextExtractor {
 
+    /**
+     * Reads all text of all pages, top-to-bottom, left-to-right.
+     *
+     * @param pdfBytes the uploaded file, exactly as received
+     * @return the non-blank lines, trailing spaces removed (never empty)
+     * @throws PdfReadException if the bytes are not a readable PDF, the PDF is password-protected,
+     *                          or it contains no text at all (e.g. a scanned image)
+     */
     public List<String> extractLines(byte[] pdfBytes) {
-        // try-with-resources: the document is closed automatically, even if something fails
         try (PDDocument document = Loader.loadPDF(pdfBytes)) {
 
             PDFTextStripper stripper = new PDFTextStripper();
-            // Text inside a PDF isn't always stored in reading order.
-            // Sort by position = read top-to-bottom, left-to-right, like a human.
+            // Statement PDFs don't store text in reading order; the parsers rely on line order.
             stripper.setSortByPosition(true);
 
             List<String> lines = stripper.getText(document)
-                    .lines()                        // split on any line ending (\n or \r\n)
-                    .map(String::stripTrailing)     // remove trailing spaces
+                    .lines()
+                    .map(String::stripTrailing)
                     .filter(line -> !line.isBlank())
                     .toList();
 
             if (lines.isEmpty()) {
-                // A scanned statement is just a picture: no text to read.
-                // Fail loudly. Silently importing "0 transactions" would hide the problem.
+                // A scanned statement is just a picture. Fail loudly: importing "0 transactions" would hide it.
                 throw new PdfReadException(
                         "PDF contains no text. It may be a scanned image (not supported yet).");
             }
             return lines;
 
         } catch (InvalidPasswordException e) {
-            // Must come BEFORE IOException: InvalidPasswordException is a subclass of it.
             throw new PdfReadException("PDF is password-protected.", e);
         } catch (IOException e) {
             throw new PdfReadException("File is not a readable PDF.", e);

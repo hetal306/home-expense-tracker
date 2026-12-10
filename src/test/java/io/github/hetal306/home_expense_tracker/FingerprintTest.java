@@ -11,9 +11,6 @@ import java.time.LocalDate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * Plain unit tests: no Spring, no database, no Docker. Runs in milliseconds.
- */
 class FingerprintTest {
 
     private static final LocalDate DATE = LocalDate.of(2026, 11, 5);
@@ -64,7 +61,6 @@ class FingerprintTest {
                 .isNotEqualTo(fingerprint(DATE, "-3.20", "CAFE", 2));
     }
 
-    // Like TestNG's @DataProvider: one test method, run once per row.
     // Each row changes exactly ONE field compared to the original line.
     @ParameterizedTest(name = "{3}")
     @CsvSource({

@@ -28,12 +28,10 @@ public class Transaction {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // MANY transactions belong to ONE account.
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "account_id", nullable = false)
     private Account account;
 
-    // MANY transactions came from ONE uploaded PDF.
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "import_id", nullable = false)
     private StatementImport statementImport;
@@ -48,11 +46,10 @@ public class Transaction {
     @Column(nullable = false, length = 3)
     private String currency;
 
-    // TEXT column in the DB. Hibernate maps String to it without extra settings.
     @Column(nullable = false)
     private String description;
 
-    // Duplicate detector. How it's calculated comes in a later step (with its own unit tests).
+    // Duplicate detector, see Fingerprint.
     @Column(nullable = false, length = 64)
     private String fingerprint;
 

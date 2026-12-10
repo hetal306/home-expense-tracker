@@ -37,8 +37,7 @@ class StatementImportRepositoryTest {
 
     private Account account;
 
-    // Runs before EACH test, inside the same transaction, so it's rolled back too.
-    // Every import needs an account, so we create one here instead of repeating it in every test.
+    // Every import needs an account.
     @BeforeEach
     void createAccount() {
         account = accountRepository.save(
@@ -51,7 +50,7 @@ class StatementImportRepositoryTest {
                 new StatementImport(account, "2026-11.pdf", "hash-1"));
 
         entityManager.flush();
-        entityManager.clear();  // force a real read from the DB (see Step 1.2)
+        entityManager.clear();
 
         StatementImport loaded = importRepository.findById(saved.getId()).orElseThrow();
 
@@ -79,8 +78,7 @@ class StatementImportRepositoryTest {
         statementImport.markCompleted(
                 LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30),
                 new BigDecimal("1500.00"), new BigDecimal("1234.5"));
-        // Note: no save() here! Hibernate notices the object changed and sends an UPDATE on flush.
-        // This is called "dirty checking". Look for the UPDATE in the SQL log.
+        // No save(): this test checks that markCompleted's changes are stored on flush anyway.
 
         entityManager.flush();
         entityManager.clear();
@@ -89,8 +87,7 @@ class StatementImportRepositoryTest {
 
         assertThat(loaded.getStatus()).isEqualTo(ImportStatus.COMPLETED);
         assertThat(loaded.getPeriodEnd()).isEqualTo(LocalDate.of(2026, 11, 30));
-        // isEqualByComparingTo, NOT isEqualTo: for BigDecimal, equals() also compares the scale,
-        // so 1234.5 is not "equal" to 1234.50. The DB returns 1234.50 (NUMERIC(12,2)).
+        // The DB returns 1234.50 (NUMERIC(12,2)) for the 1234.5 we stored: same amount.
         assertThat(loaded.getClosingBalance()).isEqualByComparingTo("1234.5");
     }
 

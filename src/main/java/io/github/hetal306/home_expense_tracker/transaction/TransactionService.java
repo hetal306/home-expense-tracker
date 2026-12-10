@@ -30,8 +30,6 @@ public class TransactionService {
      * @param accountId only this account; null = all accounts
      * @throws AccountNotFoundException if accountId is given but doesn't exist
      */
-    // readOnly = true: tells Hibernate nothing will be changed, so it can skip dirty checking.
-    // The transaction also keeps the session open while we turn entities into records.
     @Transactional(readOnly = true)
     public List<TransactionResponse> findByMonth(YearMonth month, Long accountId) {
         // YearMonth 2026-02 -> 2026-02-01 .. 2026-02-28 (2028-02 would end on the 29th: leap year).

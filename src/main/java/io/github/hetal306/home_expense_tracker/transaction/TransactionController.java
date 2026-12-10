@@ -9,13 +9,11 @@ import java.time.YearMonth;
 import java.util.List;
 
 /**
- * Manual equivalent:
+ * List endpoint for stored transactions.
  * <pre>
  * curl -i "http://localhost:8080/api/transactions?month=2026-02"
  * curl -i "http://localhost:8080/api/transactions?month=2026-02&amp;accountId=1"
  * </pre>
- * (Quotes around the URL: without them the shell treats &amp; as "run in background".)
- * Or simply open the first URL in a browser: a GET request is what a browser sends.
  */
 @RestController
 @RequestMapping("/api/transactions")
@@ -29,13 +27,8 @@ public class TransactionController {
 
     /**
      * GET /api/transactions?month=YYYY-MM[&amp;accountId=N] -> 200 + JSON array (maybe empty).
-     * <p>
-     * Spring converts the query parameters for us:
-     * <ul>
-     *   <li>"2026-02" -> YearMonth. Missing, "2026-13" or "february" -> 400 (handled by Spring,
-     *       turned into a Problem Detail by ApiExceptionHandler).</li>
-     *   <li>"1" -> Long. "abc" -> 400. required = false: absent = null = all accounts.</li>
-     * </ul>
+     * Missing or invalid month ("2026-13", "february") or non-numeric accountId -> 400.
+     * No accountId = all accounts; unknown accountId -> 404.
      */
     @GetMapping
     public List<TransactionResponse> list(@RequestParam YearMonth month,

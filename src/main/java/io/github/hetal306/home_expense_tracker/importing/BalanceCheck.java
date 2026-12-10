@@ -27,15 +27,13 @@ public final class BalanceCheck {
             return Outcome.SKIPPED_NO_BALANCES;
         }
 
-        // Add up all amounts. reduce = start at ZERO, then add each amount in turn.
         BigDecimal total = statement.transactions().stream()
                 .map(ParsedTransaction::amount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         BigDecimal expectedClosing = opening.add(total);
 
-        // compareTo, NOT equals: 876.5 and 876.50 are the same amount,
-        // but BigDecimal.equals() also compares the scale (see Step 1.3).
+        // compareTo, not equals: 876.5 and 876.50 must count as the same amount.
         if (expectedClosing.compareTo(closing) != 0) {
             BigDecimal difference = closing.subtract(expectedClosing);
             throw new BalanceMismatchException(String.format(

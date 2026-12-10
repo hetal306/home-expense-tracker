@@ -19,7 +19,6 @@ import java.util.Locale;
  */
 public final class Fingerprint {
 
-    // final class + private constructor = a "utility class": only static methods, never instantiated.
     private Fingerprint() {
     }
 
@@ -41,8 +40,7 @@ public final class Fingerprint {
      * 23.5 and 23.50 must give the same text: always exactly 2 decimals.
      */
     private static String normaliseAmount(BigDecimal amount) {
-        // UNNECESSARY = throw ArithmeticException instead of silently rounding 23.456.
-        // A statement amount with 3 decimals means the parser read something wrong: fail loudly.
+        // Throws instead of rounding: an amount with 3 decimals means the parser misread something.
         return amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }
 
@@ -52,18 +50,20 @@ public final class Fingerprint {
     private static String normaliseDescription(String description) {
         return description
                 .replace('\u00A0', ' ')        // non-breaking space (common in PDFs) -> normal space
-                .strip()                        // remove spaces at both ends
-                .replaceAll("\\s+", " ")        // any run of whitespace -> one space
-                .toUpperCase(Locale.ROOT);      // ROOT: same result on every computer, whatever its language
+                .strip()
+                .replaceAll("\\s+", " ")
+                .toUpperCase(Locale.ROOT);      // same result on every computer, whatever its language
     }
 
+    /**
+     * SHA-256 of the text (UTF-8) as 64 lowercase hex characters, the format stored in the database.
+     */
     private static String sha256Hex(String input) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);  // 32 bytes -> 64 hex characters
+            return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException e) {
-            // Every Java runtime is required to support SHA-256, so this can't really happen.
             throw new IllegalStateException("SHA-256 not available", e);
         }
     }

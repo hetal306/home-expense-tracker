@@ -1,13 +1,13 @@
-name: CI                       # name shown on GitHub
+name: CI
 
-on: # WHEN to run
+on:
   push:
-    branches: [ main ]         # every push to main
-  pull_request:                # and every pull request
+    branches: [ main ]
+  pull_request:
 
 jobs:
   build:
-    runs-on: ubuntu-latest     # a fresh Linux machine from GitHub (Docker included)
+    runs-on: ubuntu-latest     # has Docker, which Testcontainers needs
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -22,4 +22,4 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Build and run tests
-        run: ./gradlew build   # same command you run locally
+        run: ./gradlew build

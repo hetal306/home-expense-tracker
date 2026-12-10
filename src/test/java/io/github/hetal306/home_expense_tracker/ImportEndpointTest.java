@@ -32,10 +32,8 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 
 /**
- * End-to-end tests for POST /api/imports: real HTTP, real PDFs (generated), real PostgreSQL.
- * <p>
- * NOT @Transactional, unlike the repository tests: the request is handled on a server thread with its
- * own transaction, which COMMITS. So we clean the tables ourselves after each test (see cleanDatabase).
+ * End-to-end tests for POST /api/imports: real HTTP, generated PDFs, real PostgreSQL.
+ * Not @Transactional: the server commits its own transaction, so cleanDatabase() empties the tables.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -70,8 +68,7 @@ class ImportEndpointTest {
             "15.02.2026 EINZAHLUNG -100,00",
             "01.03.2026 NEUER SALDO 20,00");
 
-    // By default REST Assured reads JSON numbers as float/double, so 542.00 would come back as 542.0f.
-    // For money we want exact BigDecimal values, compared with comparesEqualTo (like compareTo).
+    // Money is read as exact BigDecimal and compared with comparesEqualTo.
     private static final RestAssuredConfig MONEY_AS_BIG_DECIMAL = RestAssuredConfig.config()
             .jsonConfig(jsonConfig().numberReturnType(NumberReturnType.BIG_DECIMAL));
 
@@ -85,7 +82,6 @@ class ImportEndpointTest {
     @Autowired
     TransactionRepository transactionRepository;
 
-    // Shared request settings (port, path, config), so each test only says what's different.
     private RequestSpecification spec;
 
     @BeforeEach
@@ -261,19 +257,19 @@ class ImportEndpointTest {
         byte[] tooBig = new byte[1024 * 1024 + 1];   // 1 MB + 1 byte; the limit is 1 MB
 
         upload("huge.pdf", tooBig)
-                .statusCode(413);   // Payload Too Large
+                .statusCode(413);
     }
 
     /**
-     * Sends a multipart request with one part called "file" - what curl -F "file=@..." does.
+     * Uploads one file as the multipart part "file".
      */
     private ValidatableResponse upload(String fileName, byte[] content) {
         return given().spec(spec)
                 .multiPart("file", fileName, content, "application/pdf")
-                .log().ifValidationFails()   // print the request only if an assertion fails
+                .log().ifValidationFails()
                 .when()
                 .post()
                 .then()
-                .log().ifValidationFails();  // ...and the response
+                .log().ifValidationFails();
     }
 }

@@ -1,9 +1,8 @@
 package io.github.hetal306.home_expense_tracker.importing;
 
 /**
- * The uploaded file could not be read as a text PDF.
- * RuntimeException = "unchecked": callers aren't forced to write try/catch everywhere.
- * Later, the upload endpoint will turn it into a clear 400 Bad Request.
+ * The uploaded file could not be read as a text PDF (empty, not a PDF, password, scan).
+ * The error handler turns it into 400 Bad Request.
  */
 public class PdfReadException extends RuntimeException {
 

@@ -3,9 +3,7 @@ package io.github.hetal306.home_expense_tracker.importing;
 import java.util.List;
 
 /**
- * The common "plug" every bank's statement parser fits into.
- * Later: SparkasseStatementParser, CreditCardStatementParser, HdfcStatementParser...
- * <p>
+ * One implementation per statement layout (Sparkasse Kontoauszug, Advanzia bill; HDFC later).
  * Parsers work on text lines, not PDF files, so they can be unit-tested with plain strings.
  */
 public interface StatementParser {

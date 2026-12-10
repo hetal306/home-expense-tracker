@@ -15,27 +15,24 @@ import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Print every SQL statement Hibernate sends: this is the "manual equivalent" of save()/find().
 @SpringBootTest(properties = "logging.level.org.hibernate.SQL=debug")
-@Import(TestcontainersConfiguration.class)  // real Postgres 17 in Docker, with V1 applied by Flyway
-@Transactional  // each test is rolled back at the end, so tests can't affect each other
+@Import(TestcontainersConfiguration.class)
+@Transactional
 class AccountRepositoryTest {
 
     @Autowired
     AccountRepository accountRepository;
 
     @Autowired
-    EntityManager entityManager;  // used to clear Hibernate's in-memory cache (see below)
+    EntityManager entityManager;
 
     @Test
     void savesAndLoadsAnAccount() {
         Account saved = accountRepository.save(
                 new Account("Sparkasse Giro", AccountType.CHECKING, "Sparkasse", "EUR"));
 
-        entityManager.flush();  // send the INSERT to the database NOW
-        entityManager.clear();  // forget cached objects, so the next read really hits the DB.
-        // Without this, findByName could return the object from memory
-        // and we'd be testing Hibernate's cache, not the database.
+        entityManager.flush();
+        entityManager.clear();  // read back from the database, not from Hibernate's cache
 
         Account loaded = accountRepository.findByName("Sparkasse Giro").orElseThrow();
 

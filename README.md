@@ -13,6 +13,7 @@ cheapest shop for each product, and asks whether an unusually low price was a sp
 | --- | --- |
 | Backend | Java 21, Spring Boot, Spring Data JPA |
 | Database | PostgreSQL 17 (Docker), Flyway |
+| PDF reading | Apache PDFBox |
 | Tests | JUnit 5, REST Assured, Testcontainers |
 | CI | GitHub Actions |
 
@@ -31,6 +32,25 @@ Health check:
 curl http://localhost:8080/actuator/health
 ```
 
+## Use the API
+
+Upload a PDF statement (supported: Sparkasse Kontoauszug, Advanzia credit card bill):
+
+```bash
+curl -i -F "file=@my-statement.pdf;type=application/pdf" http://localhost:8080/api/imports
+```
+
+The import is checked before anything is saved: opening balance + all transactions must equal the
+closing balance, the same file can't be imported twice, and transactions already stored are skipped.
+Errors come back as [Problem Details](https://www.rfc-editor.org/rfc/rfc9457) (400 unreadable file,
+409 already imported, 422 unknown layout or balance mismatch).
+
+List one month's transactions (all accounts, or one with `accountId`):
+
+```bash
+curl -s "http://localhost:8080/api/transactions?month=2026-02"
+```
+
 ## Run the tests
 
 ```bash
@@ -42,7 +62,7 @@ Tests start their own throwaway PostgreSQL with Testcontainers, so they don't ne
 ## Roadmap
 
 - [x] Phase 0 — Project setup, database, CI
-- [ ] Phase 1 — Import bank & credit card statements (PDF)
+- [x] Phase 1 — Import bank & credit card statements (PDF)
 - [ ] Phase 2 — Automatic categorisation
 - [ ] Phase 3 — Receipt scanning (item-level data)
 - [ ] Phase 4 — Product matching & price history

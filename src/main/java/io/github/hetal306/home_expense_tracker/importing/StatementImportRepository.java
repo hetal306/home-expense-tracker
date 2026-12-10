@@ -4,8 +4,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface StatementImportRepository extends JpaRepository<StatementImport, Long> {
 
-    // Spring builds: SELECT COUNT(*) > 0 FROM imports WHERE file_hash = ?
-    // Later, the upload endpoint will use this to say "you already imported this file"
-    // politely, instead of letting the UNIQUE constraint throw an ugly error.
+    // Lets the upload answer 409 "already imported" before the UNIQUE constraint on file_hash throws.
     boolean existsByFileHash(String fileHash);
 }

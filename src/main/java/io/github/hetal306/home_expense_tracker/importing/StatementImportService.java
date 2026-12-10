@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * Imports one uploaded PDF statement: wires together everything built in steps 1.1 - 1.9.
+ * Imports one uploaded PDF statement.
  * <p>
  * The order is: check everything first, write to the database last.
  * <ol>
@@ -30,9 +30,6 @@ import java.util.stream.Collectors;
  *   <li>save account (if new), import, transactions (skipping ones already stored)</li>
  * </ol>
  * The error handler (web/ApiExceptionHandler) turns each exception into the HTTP status shown.
- * <p>
- * {@code @Service} is the same as {@code @Component} (Spring creates one instance), the name just
- * says "business logic lives here". The controller only deals with HTTP; this class has no HTTP in it.
  */
 @Service
 public class StatementImportService {
@@ -44,10 +41,8 @@ public class StatementImportService {
     private final TransactionRepository transactionRepository;
 
     /**
-     * Constructor injection: Spring calls this constructor and passes in the beans.
-     * {@code List<StatementParser>}: Spring finds EVERY @Component that implements StatementParser
-     * (today Sparkasse + Advanzia) and passes them all. A new bank = a new parser class, nothing to
-     * change here.
+     * {@code parsers} = every StatementParser bean (today Sparkasse + Advanzia).
+     * A new bank = a new parser class, nothing to change here.
      */
     public StatementImportService(PdfTextExtractor pdfTextExtractor,
                                   List<StatementParser> parsers,
@@ -62,9 +57,8 @@ public class StatementImportService {
     }
 
     /**
-     * {@code @Transactional}: everything in this method runs in ONE database transaction.
-     * If any exception is thrown, Spring rolls back, so we never end up with an import row
-     * that has only half of its transactions. All or nothing.
+     * All or nothing: if anything fails, nothing is saved, so an import never has only part of its
+     * transactions.
      */
     @Transactional
     public ImportResult importStatement(String fileName, byte[] pdfBytes) {
@@ -104,7 +98,6 @@ public class StatementImportService {
 
         for (ParsedTransaction parsed : statement.transactions()) {
             String key = Fingerprint.of(parsed.bookingDate(), parsed.amount(), parsed.description(), 1);
-            // merge: not in the map yet -> put 1; already there -> add 1. Returns the new value.
             int occurrence = seenInThisStatement.merge(key, 1, Integer::sum);
             String fingerprint = Fingerprint.of(
                     parsed.bookingDate(), parsed.amount(), parsed.description(), occurrence);

@@ -21,7 +21,12 @@ Full roadmap doc (Claude Docs): https://claude.ai/artifact/PagYivdNGH6kcs9XkJw1N
 
 - **One step at a time.** Give one step, wait for my result, then the next.
 - **Explain from scratch.** Don't assume prior knowledge of Spring, Docker, React etc.
-- **Full working code**, with comments explaining what each part does.
+- **Full working code.** Code comments are **project-related only** (decided Dec 2026): what a
+  class/method does in this app, business rules (sign convention, statement layouts, PDF traps),
+  links to DB constraints, and "why" notes that stop a deliberate choice from being "fixed".
+  No tutorial comments (what `@Entity`, `record`, try-with-resources, REST Assured config… mean),
+  no comments that repeat the code, no "later step" notes. Explanations for me go in the chat.
+  Never edit an applied Flyway migration, not even its comments (checksum → local DB won't start).
 - **Show the manual equivalent** for API work (curl / Postman / browser / psql),
   so I can see what the code does by hand.
 - Include a "make it fail on purpose" check for new tests where it makes sense.
@@ -54,7 +59,7 @@ Full roadmap doc (Claude Docs): https://claude.ai/artifact/PagYivdNGH6kcs9XkJw1N
 | Receipts (later) | AI vision model; Tesseract OCR as fallback |
 | IDE | IntelliJ IDEA |
 
-## Current state — Phase 1 in progress (Dec 2026)
+## Current state — Phase 1 done, Phase 2 next (Dec 2026)
 
 Repo: `home-expense-tracker` on GitHub (public), branch `main`, CI green.
 Package: `io.github.hetal306.home_expense_tracker` (group `io.github.hetal306` in `build.gradle`).
@@ -183,12 +188,13 @@ spring.servlet.multipart.max-file-size=1MB
 management.endpoint.health.show-details=always
 ```
 
-## NEXT STEP: Phase 1 wrap-up, then Phase 2, Step 2.1 — default categories
+## NEXT STEP: Phase 2, Step 2.1 — default categories
 
-Wrap-up: confirm CI green for 1.11, tick Phase 1 in the README roadmap. Optional: upload the real
-PDFs locally (curl) and look at `GET /api/transactions` for a real month (local DB only).
-Then Phase 2 starts: V2 migration with a `categories` table + default categories, nullable
-`category_id` on `transactions`. Another credit card later = another parser class.
+Phase 1 wrapped up: README roadmap ticked, "Use the API" section added (curl for both endpoints).
+Optional anytime: upload the real PDFs locally (curl) and look at `GET /api/transactions` for a
+real month (local DB only).
+2.1: V2 migration with a `categories` table + default categories, nullable `category_id` on
+`transactions`. Another credit card later = another parser class.
 
 Credit card layout — KNOWN (Dec 2026, checked with the real PDF locally; values below are made up):
 - Card: **Advanzia Bank S.A., "Gebührenfrei Mastercard Gold"**. PDF title "RECHNUNG", 2 pages,

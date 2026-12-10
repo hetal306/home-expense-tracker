@@ -1,15 +1,15 @@
 services:
   postgres:
-    image: postgres:17            # fixed version, so it never changes under you
-    container_name: expense-db    # a friendly name for docker commands
+    image: postgres:17            # keep equal to the Testcontainers image in the tests
+    container_name: expense-db
     environment:
-      POSTGRES_DB: expenses       # database created on first start
+      POSTGRES_DB: expenses
       POSTGRES_USER: expense
       POSTGRES_PASSWORD: expense  # local-only password, never used anywhere real
     ports:
-      - "5432:5432"               # your Mac's port 5432 → the container's 5432
+      - "5432:5432"
     volumes:
-      - expense-data:/var/lib/postgresql/data   # keeps data when the container stops
+      - expense-data:/var/lib/postgresql/data
 
 volumes:
   expense-data:

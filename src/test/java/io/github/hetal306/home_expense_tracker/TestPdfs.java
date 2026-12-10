@@ -55,8 +55,8 @@ final class TestPdfs {
         try (PDPageContentStream content = new PDPageContentStream(document, page)) {
             content.beginText();
             content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 11);
-            content.setLeading(14);              // distance between lines
-            content.newLineAtOffset(50, 780);    // start near the top-left (0,0 is bottom-left in PDF!)
+            content.setLeading(14);
+            content.newLineAtOffset(50, 780);
             for (String line : lines) {
                 content.showText(line);
                 content.newLine();

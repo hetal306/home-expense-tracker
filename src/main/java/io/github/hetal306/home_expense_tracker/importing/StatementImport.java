@@ -29,12 +29,8 @@ public class StatementImport {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // MANY imports belong to ONE account.
-    // LAZY = don't load the Account from the DB until someone calls getAccount().
-    //        (The default for @ManyToOne is EAGER, which loads it every time, usually wastefully.)
-    // optional = false: every import MUST have an account (matches NOT NULL in V1).
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "account_id", nullable = false)  // the foreign key column in "imports"
+    @JoinColumn(name = "account_id", nullable = false)
     private Account account;
 
     @Column(name = "file_name", nullable = false, length = 255)
@@ -43,14 +39,12 @@ public class StatementImport {
     @Column(name = "file_hash", nullable = false, length = 64, unique = true)
     private String fileHash;
 
-    // LocalDate <-> DATE (a date with no time, no time zone)
     @Column(name = "period_start")
     private LocalDate periodStart;
 
     @Column(name = "period_end")
     private LocalDate periodEnd;
 
-    // BigDecimal <-> NUMERIC(12,2). Exact decimals: the Java side of "never use double for money".
     @Column(name = "opening_balance", precision = 12, scale = 2)
     private BigDecimal openingBalance;
 
@@ -81,8 +75,7 @@ public class StatementImport {
         this.status = ImportStatus.PENDING;
     }
 
-    // Instead of setters, two methods that describe what happens in the business.
-    // This makes impossible states harder: you can't set COMPLETED without the balances.
+    // No setters: COMPLETED can only be set together with the period and balances.
 
     /**
      * Parsing succeeded: record what the statement said.

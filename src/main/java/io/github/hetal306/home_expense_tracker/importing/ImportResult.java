@@ -4,13 +4,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * What POST /api/imports sends back after a successful upload.
- * <p>
- * Spring turns this record into JSON automatically (with Jackson): every component becomes a field,
- * e.g. {"importId": 1, "account": "Sparkasse Giro", "periodStart": "2026-02-01", ...}.
- * We return this small record instead of the StatementImport entity on purpose:
- * the API shape stays stable even if the table changes, and no lazy relation can blow up
- * while JSON is being written.
+ * What POST /api/imports sends back after a successful upload, e.g.
+ * {"importId": 1, "account": "Sparkasse Giro", "periodStart": "2026-02-01", ...}.
+ * A separate record, not the StatementImport entity, so the API shape doesn't follow table changes.
  */
 public record ImportResult(
         Long importId,
