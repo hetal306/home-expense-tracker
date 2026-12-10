@@ -60,13 +60,18 @@ Repo: `home-expense-tracker` on GitHub (public), branch `main`, CI green.
 Package: `io.github.hetal306.home_expense_tracker` (group `io.github.hetal306` in `build.gradle`).
 
 Code layout (package by feature, all under the root package so Spring scans it):
-- `account/` — `Account`, `AccountType` (CHECKING, CREDIT_CARD), `AccountRepository`
+- `account/` — `Account`, `AccountType` (CHECKING, CREDIT_CARD), `AccountRepository`,
+  `AccountNotFoundException` (404)
 - `importing/` — `StatementImport` (table `imports`), `ImportStatus` (PENDING, COMPLETED, FAILED),
   `StatementImportRepository` (`existsByFileHash`), PDF extraction, parsers, `BalanceCheck`,
-  `StatementImportService`, `StatementImportController` (`/api/imports`), `ImportExceptionHandler`
+  `StatementImportService`, `StatementImportController` (`/api/imports`)
 - `transaction/` — `Transaction`, `TransactionRepository`
-  (`findByAccountIdAndBookingDateBetweenOrderByBookingDateAsc`, `existsByAccountIdAndFingerprint`),
+  (`findByAccountIdAndBookingDateBetweenOrderByBookingDateAscIdAsc`,
+  `findByBookingDateBetweenOrderByBookingDateAscIdAsc`, both `@EntityGraph("account")`;
+  `existsByAccountIdAndFingerprint`), `TransactionService`, `TransactionController`
+  (`/api/transactions`), `TransactionResponse`,
   `Fingerprint`
+- `web/` — `ApiExceptionHandler`: the ONE `@RestControllerAdvice` for all controllers
 - Tests: all in the root test package (`src/test/java/.../home_expense_tracker/`)
 
 Phase 1 done:
@@ -118,7 +123,8 @@ Phase 1 done:
   Occurrence = count of the same occurrence-1 fingerprint within the statement; a fingerprint already
   stored for the account is skipped (`duplicatesSkipped`). Failed uploads store NOTHING (no FAILED
   row: unknown layout has no account, and a stored hash would block re-upload after a parser fix).
-  `ImportExceptionHandler` (`@RestControllerAdvice` extends `ResponseEntityExceptionHandler`) →
+  Error handler (`@RestControllerAdvice` extends `ResponseEntityExceptionHandler`, since 1.11
+  `web/ApiExceptionHandler`) →
   Problem Details (`application/problem+json`, title + detail): PdfReadException 400,
   DuplicateImportException 409, UnsupportedStatementException / StatementParseException /
   BalanceMismatchException 422 (+ `difference`), missing part 400, > 1 MB 413.
@@ -130,6 +136,18 @@ Phase 1 done:
 Repository-test pattern: `@SpringBootTest` + `@Import(TestcontainersConfiguration.class)`
 + `@Transactional` (rollback per test); `entityManager.flush()` + `clear()` before reading back;
 `saveAndFlush` + `DataIntegrityViolationException` for constraint tests.
+
+- 1.11 `GET /api/transactions?month=YYYY-MM[&accountId=N]` → 200 JSON array of
+  `TransactionResponse` (id, accountId, account, bookingDate, amount, currency, description; no
+  fingerprint). `month` required (`YearMonth`, converted by Spring), `accountId` optional (absent =
+  all accounts). Month = `atDay(1)`..`atEndOfMonth()` (Between is inclusive). Same-day order = id.
+  Missing/invalid month or non-numeric accountId → 400 (Spring's errors, Problem Detail via the
+  handler); unknown accountId → 404 (not an empty list, which would look like "no spending");
+  empty month → 200 `[]`. Error handler moved to `web/ApiExceptionHandler` (one for the whole app).
+  `TransactionEndpointTest`: 9 methods / 13 runs (`@ParameterizedTest` for 5 bad months), data
+  arranged via repositories in mixed date order with month-edge dates, leap day 2028-02-29.
+  Make-it-fail: last day = 1st of next month → 2 tests fail. `@EntityGraph` removed → tests stay
+  green but SQL log shows 3 queries instead of 1 (N+1); tests check results, not query counts.
 
 API-test pattern: `@SpringBootTest(RANDOM_PORT)`, NOT `@Transactional` (the server thread commits),
 so `@AfterEach` deletes transactions → imports → accounts (`deleteAllInBatch`); leftovers would
@@ -165,13 +183,12 @@ spring.servlet.multipart.max-file-size=1MB
 management.endpoint.health.show-details=always
 ```
 
-## NEXT STEP: Phase 1, Step 1.11 — `GET /api/transactions`
+## NEXT STEP: Phase 1 wrap-up, then Phase 2, Step 2.1 — default categories
 
-List stored transactions with filters `month=YYYY-MM` and `accountId` (uses
-`findByAccountIdAndBookingDateBetweenOrderByBookingDateAsc`); return a small response record, not
-the entity (lazy relations). Decide: is `accountId` required or optional (all accounts)? Bad month
-format → 400 Problem Detail. REST Assured tests: upload a made-up statement first, then query.
-Phase 1 ends with green CI. Another credit card later = another parser class.
+Wrap-up: confirm CI green for 1.11, tick Phase 1 in the README roadmap. Optional: upload the real
+PDFs locally (curl) and look at `GET /api/transactions` for a real month (local DB only).
+Then Phase 2 starts: V2 migration with a `categories` table + default categories, nullable
+`category_id` on `transactions`. Another credit card later = another parser class.
 
 Credit card layout — KNOWN (Dec 2026, checked with the real PDF locally; values below are made up):
 - Card: **Advanzia Bank S.A., "Gebührenfrei Mastercard Gold"**. PDF title "RECHNUNG", 2 pages,

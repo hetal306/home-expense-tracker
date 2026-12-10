@@ -1,5 +1,11 @@
-package io.github.hetal306.home_expense_tracker.importing;
+package io.github.hetal306.home_expense_tracker.web;
 
+import io.github.hetal306.home_expense_tracker.account.AccountNotFoundException;
+import io.github.hetal306.home_expense_tracker.importing.BalanceMismatchException;
+import io.github.hetal306.home_expense_tracker.importing.DuplicateImportException;
+import io.github.hetal306.home_expense_tracker.importing.PdfReadException;
+import io.github.hetal306.home_expense_tracker.importing.StatementParseException;
+import io.github.hetal306.home_expense_tracker.importing.UnsupportedStatementException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -7,7 +13,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
- * Turns our exceptions into clear HTTP error responses.
+ * Turns exceptions from ALL controllers into clear HTTP error responses.
  * <p>
  * Without this, every exception would become a generic 500 Internal Server Error.
  * Each error body is a "Problem Detail" (standard RFC 9457, content type application/problem+json):
@@ -15,12 +21,17 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * { "type": "about:blank", "title": "Already imported", "status": 409,
  *   "detail": "This exact file was already imported.", "instance": "/api/imports" }
  * </pre>
- * {@code @RestControllerAdvice}: Spring calls these methods when a controller throws.
- * Extending {@code ResponseEntityExceptionHandler} gives Problem Details for Spring's OWN errors too,
- * e.g. missing "file" part (400) or file too large (413).
+ * {@code @RestControllerAdvice}: Spring calls these methods when any controller throws.
+ * Extending {@code ResponseEntityExceptionHandler} gives Problem Details for Spring's OWN errors too:
+ * missing "file" part or "month" parameter (400), "month=2026-13" (400), file too large (413).
+ * <p>
+ * There must be only ONE such class in the app: two that both extend ResponseEntityExceptionHandler
+ * would both claim Spring's errors. That's why it lives in a shared "web" package, not in a feature.
  */
 @RestControllerAdvice
-public class ImportExceptionHandler extends ResponseEntityExceptionHandler {
+public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+    // ---- uploads (POST /api/imports) ----
 
     // 400 Bad Request: the file itself is wrong (empty, not a PDF, scan, password).
     @ExceptionHandler(PdfReadException.class)
@@ -51,6 +62,14 @@ public class ImportExceptionHandler extends ResponseEntityExceptionHandler {
         // Extra field in the JSON, so a client (or test) can read the difference as a number.
         problem.setProperty("difference", e.getDifference());
         return problem;
+    }
+
+    // ---- reading (GET /api/transactions) ----
+
+    // 404 Not Found: the account id in the request doesn't exist.
+    @ExceptionHandler(AccountNotFoundException.class)
+    ProblemDetail accountNotFound(AccountNotFoundException e) {
+        return problem(HttpStatus.NOT_FOUND, "Account not found", e.getMessage());
     }
 
     private static ProblemDetail problem(HttpStatus status, String title, String detail) {

@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
  *   <li>balance check                   -> BalanceMismatchException     (422)</li>
  *   <li>save account (if new), import, transactions (skipping ones already stored)</li>
  * </ol>
- * The error handler (ImportExceptionHandler) turns each exception into the HTTP status shown.
+ * The error handler (web/ApiExceptionHandler) turns each exception into the HTTP status shown.
  * <p>
  * {@code @Service} is the same as {@code @Component} (Spring creates one instance), the name just
  * says "business logic lives here". The controller only deals with HTTP; this class has no HTTP in it.

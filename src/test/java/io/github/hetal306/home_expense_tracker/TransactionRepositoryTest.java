@@ -117,7 +117,7 @@ class TransactionRepositoryTest {
         entityManager.clear();
 
         List<Transaction> november = transactionRepository
-                .findByAccountIdAndBookingDateBetweenOrderByBookingDateAsc(
+                .findByAccountIdAndBookingDateBetweenOrderByBookingDateAscIdAsc(
                         giro.getId(), LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30));
 
         // containsExactly checks the elements AND their order.

@@ -33,7 +33,7 @@ public class StatementImportController {
 
     /**
      * POST /api/imports with a multipart part named "file".
-     * 201 Created + ImportResult as JSON on success. Errors: see ImportExceptionHandler.
+     * 201 Created + ImportResult as JSON on success. Errors: see web/ApiExceptionHandler.
      */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)   // a new import was created -> 201 instead of the default 200
