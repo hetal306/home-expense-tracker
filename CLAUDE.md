@@ -20,7 +20,7 @@ Full roadmap doc (Claude Docs): https://claude.ai/artifact/PagYivdNGH6kcs9XkJw1N
 ## How I want to work (important)
 
 - **One step at a time.** Give one step, wait for my result, then the next.
-- **Explain from scratch.** Don't assume prior knowledge of Spring, Docker, React etc.
+- **Explain from scratch.** Don't assume prior knowledge of Spring, Docker, TypeScript etc.
 - **Full working code.** Code comments are **project-related only** (decided Dec 2026): what a
   class/method does in this app, business rules (sign convention, statement layouts, PDF traps),
   links to DB constraints, and "why" notes that stop a deliberate choice from being "fixed".
@@ -31,6 +31,9 @@ Full roadmap doc (Claude Docs): https://claude.ai/artifact/PagYivdNGH6kcs9XkJw1N
   so I can see what the code does by hand.
 - Include a "make it fail on purpose" check for new tests where it makes sense.
 - Every step ends with a commit; every phase ends with green CI.
+- **Keep README.md current in the same step:** when a step adds or changes a feature, an endpoint or the
+  code flow, update the key features, the Mermaid architecture diagram, the API examples and the roadmap.
+  Only describe what already works. The README is what the GitHub profile links to.
 - **From step 1.9 on, Claude creates and edits the files directly in the project** and runs the
   tests. **Claude never runs `git commit` / `git push`**: I review the diff and commit myself.
   Still explain each file (what and why), so I understand the code I commit.
@@ -41,7 +44,8 @@ Full roadmap doc (Claude Docs): https://claude.ai/artifact/PagYivdNGH6kcs9XkJw1N
 - Strong: Java, Selenium, REST Assured, TestNG, Postman, JMeter, Jenkins,
   SQL (SQL Server), Maven/Gradle, Jira. QA/SDET background.
 - Basic/new: Spring Boot, Docker, GitHub, GitHub Actions, Playwright.
-- No experience yet: React/TypeScript, building backend apps (I have tested them, not built them).
+- React: built a centralized reporting tool at a former company.
+- No experience yet: building backend apps (I have tested them, not built them).
 
 ## Tech stack (decided)
 
@@ -77,7 +81,8 @@ Code layout (package by feature, all under the root package so Spring scans it):
   (`/api/transactions`), `TransactionResponse`,
   `Fingerprint`
 - `category/` — `Category` (table `categories`), `CategoryKind` (EXPENSE, INCOME, TRANSFER),
-  `CategoryRepository` (`findByName`)
+  `CategoryRepository` (`findByName`), `CategoryRule` (table `category_rules`), `CategoryRuleRepository`,
+  `CategoryRuleMatcher` (pure, static `bestMatch`)
 - `web/` — `ApiExceptionHandler`: the ONE `@RestControllerAdvice` for all controllers
 - Tests: all in the root test package (`src/test/java/.../home_expense_tracker/`)
 
@@ -175,6 +180,20 @@ Phase 2 done:
   `entityManager.clear()` first, else Hibernate refuses in memory (TransientPropertyValueException)
   and the DB foreign key is never reached. Make-it-fail: entity column name ≠ table → all 7 fail
   with "Schema validation: missing column" (ddl-auto=validate); Own transfer as EXPENSE → 1 fails.
+- 2.2 `V3__create_category_rules.sql`: `category_rules` (pattern VARCHAR(100) CHECK length >= 2,
+  category_id NOT NULL FK, account_id nullable FK, created_at), `UNIQUE NULLS NOT DISTINCT
+  (pattern, account_id)` (PostgreSQL 15+; plain UNIQUE lets two NULL-account rules through).
+  8 default rules for all accounts: REWE, EDEKA, LIDL, ALDI, KAUFLAND, NETTO, PENNY → Groceries,
+  ENTGELTABRECHNUNG → Bank fees (account rules can't be seeded: accounts appear on first upload).
+  Decided with me: match = case-insensitive "contains" on the normalised description; winner =
+  rule for this account > longer pattern > newer rule (higher id). `CategoryRule` stores the pattern
+  normalised (NBSP → space, strip, single spaces, upper case ROOT; separate from Fingerprint's on
+  purpose), rejects < 2 chars (IllegalArgumentException). `CategoryRuleMatcher.bestMatch(rules,
+  description, accountId)` → Optional; not wired into the import yet (2.3).
+  `CategoryRuleRepositoryTest` (7 methods / 11 runs) + `CategoryRuleMatcherTest` (8, rules saved for
+  ids, V3 defaults deleted in @BeforeEach and rolled back). Make-it-fail: plain UNIQUE → 1 fails;
+  shorter wins → 1 fails; no "account first" → only the "beats even a longer general rule" test
+  fails (same-length case passes by luck via "newer wins").
 
 Phase 0 done:
 - 0.1 Tools: JDK 21, Git, Docker Desktop (Homebrew cask `docker-desktop`), IntelliJ, `gh` CLI
@@ -204,13 +223,14 @@ spring.servlet.multipart.max-file-size=1MB
 management.endpoint.health.show-details=always
 ```
 
-## NEXT STEP: Phase 2, Step 2.2 — categorisation rules table
+## NEXT STEP: Phase 2, Step 2.3 — rule engine on import
 
-V3 migration: `category_rules` (e.g. "description contains REWE → Groceries"): pattern text,
-`category_id` FK, maybe account filter and priority; decide matching (case-insensitive contains on
-the normalised description?) and what happens when two rules match. Entity + repository + tests.
-Then 2.3 rule engine on import, 2.4 `PATCH /api/transactions/{id}` (manual fix creates a rule),
-2.5 `GET /api/summary?month=YYYY-MM` (TRANSFER left out). Another credit card later = another parser.
+During `POST /api/imports`: load all rules once (with category + account fetched), run
+`CategoryRuleMatcher.bestMatch` for each new transaction, `categorise` it. Decide: re-run rules on
+already stored, still uncategorised transactions (e.g. an endpoint or after a rule is created)?
+Show the category in `TransactionResponse` (null = uncategorised; extend the @EntityGraph) and maybe
+`categorised` count in `ImportResult`. Endpoint tests clean up accounts: delete account-specific rules
+first (FK). Then 2.4 PATCH (manual fix creates a rule), 2.5 summary (TRANSFER left out).
 
 Credit card layout — KNOWN (Dec 2026, checked with the real PDF locally; values below are made up):
 - Card: **Advanzia Bank S.A., "Gebührenfrei Mastercard Gold"**. PDF title "RECHNUNG", 2 pages,
