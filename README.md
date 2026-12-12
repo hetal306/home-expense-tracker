@@ -1,11 +1,56 @@
 # Home Expense Tracker
 
-![CI](https://github.com/hetal306/home-expense-tracker/actions/workflows/ci.yml/badge.svg)
+Spring Boot API that imports bank and credit card statements from PDF and checks that every cent adds up.
 
-A household expense tracker that imports bank and credit card statements, reads grocery receipts item by item, finds the
-cheapest shop for each product, and asks whether an unusually low price was a special offer.
+[![CI](https://github.com/hetal306/home-expense-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/hetal306/home-expense-tracker/actions/workflows/ci.yml)
+![Java 21](https://img.shields.io/badge/Java-21-437291)
+![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4-6DB33F)
+[![License](https://img.shields.io/github/license/hetal306/home-expense-tracker)](LICENSE)
+![Last commit](https://img.shields.io/github/last-commit/hetal306/home-expense-tracker)
 
-> 🚧 Work in progress — built step by step. See the roadmap below.
+> Work in progress: statement import is done, automatic categorisation is next. See the [roadmap](#roadmap).
+
+![Importing a made-up statement, then uploading the same file again and getting a 409 error](assets/cover.png)
+
+## Problem
+
+Bank and credit card statements arrive as PDFs, each bank with its own layout. Typing them into a spreadsheet takes
+time, and a missed or doubled line goes unnoticed. This project reads the PDFs and refuses any statement that
+doesn't add up.
+
+## Key features
+
+- **PDF import** for two layouts: Sparkasse account statements (Kontoauszug) and Advanzia credit card bills.
+- **Balance check:** opening balance plus all transactions must equal the closing balance, or nothing is saved.
+- **No duplicates:** the same file can't be imported twice, and transactions already stored are skipped. Two identical
+  payments on the same day are both kept.
+- **Monthly transaction list,** for all accounts or just one.
+- **Clear errors** as [Problem Details](https://www.rfc-editor.org/rfc/rfc9457): 400 unreadable file, 409 already
+  imported, 413 file too large, 422 unknown layout or balance mismatch.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    Client([Client])
+
+    Client -->|POST /api/imports| ImportController[StatementImportController]
+    ImportController --> ImportService[StatementImportService]
+    ImportService --> Extractor[PdfTextExtractor<br/>PDFBox]
+    Extractor --> Parser{StatementParser}
+    Parser --> Sparkasse[SparkasseStatementParser]
+    Parser --> Advanzia[AdvanziaCreditCardStatementParser]
+    Sparkasse --> Check[BalanceCheck]
+    Advanzia --> Check
+    Check --> Fingerprint[Fingerprint<br/>skips known transactions]
+    Fingerprint --> DB[(PostgreSQL<br/>Flyway migrations)]
+
+    Client -->|GET /api/transactions| TransactionController
+    TransactionController --> TransactionService
+    TransactionService --> DB
+```
+
+A new bank needs one new `StatementParser` class; the import service picks it up without changes.
 
 ## Tech stack
 
@@ -17,41 +62,38 @@ cheapest shop for each product, and asks whether an unusually low price was a sp
 | Tests | JUnit 5, REST Assured, Testcontainers |
 | CI | GitHub Actions |
 
-## Run it locally
+## Getting started
 
 Requirements: Java 21, Docker Desktop.
 
 ```bash
+git clone https://github.com/hetal306/home-expense-tracker.git
+cd home-expense-tracker
 docker compose up -d     # start PostgreSQL
 ./gradlew bootRun        # start the app on http://localhost:8080
 ```
 
-Health check:
+Check that it runs:
 
 ```bash
 curl http://localhost:8080/actuator/health
 ```
 
-## Use the API
+### Use the API
 
-Upload a PDF statement (supported: Sparkasse Kontoauszug, Advanzia credit card bill):
+Upload a PDF statement:
 
 ```bash
 curl -i -F "file=@my-statement.pdf;type=application/pdf" http://localhost:8080/api/imports
 ```
 
-The import is checked before anything is saved: opening balance + all transactions must equal the
-closing balance, the same file can't be imported twice, and transactions already stored are skipped.
-Errors come back as [Problem Details](https://www.rfc-editor.org/rfc/rfc9457) (400 unreadable file,
-409 already imported, 422 unknown layout or balance mismatch).
-
-List one month's transactions (all accounts, or one with `accountId`):
+List one month's transactions (add `&accountId=1` for a single account):
 
 ```bash
 curl -s "http://localhost:8080/api/transactions?month=2026-02"
 ```
 
-## Run the tests
+### Run the tests
 
 ```bash
 ./gradlew test
@@ -59,18 +101,46 @@ curl -s "http://localhost:8080/api/transactions?month=2026-02"
 
 Tests start their own throwaway PostgreSQL with Testcontainers, so they don't need (or touch) the local database.
 
+## Results
+
+- **More than 80 automated tests,** from parser unit tests to API tests over real HTTP and a real PostgreSQL. They run
+  in CI on every push.
+- **Both parsers checked against real statements** on my own machine; every balance matched to the cent.
+
+## Project structure
+
+```
+src/main/java/io/github/hetal306/home_expense_tracker/
+  importing/     PDF reading, one parser per bank, balance check, POST /api/imports
+  transaction/   stored transactions, duplicate detection, GET /api/transactions
+  account/       bank accounts and credit cards
+  category/      spending categories (Phase 2)
+  web/           one error handler for the whole API
+src/main/resources/db/migration/   Flyway migrations
+src/test/java/                     unit, repository and API tests
+compose.yaml                       local PostgreSQL
+```
+
 ## Roadmap
 
-- [x] Phase 0 — Project setup, database, CI
-- [x] Phase 1 — Import bank & credit card statements (PDF)
-- [ ] Phase 2 — Automatic categorisation
-- [ ] Phase 3 — Receipt scanning (item-level data)
-- [ ] Phase 4 — Product matching & price history
-- [ ] Phase 5 — Cheapest-shop comparison & offer detection
-- [ ] Phase 6 — React dashboard
-- [ ] Phase 7 — End-to-end tests & demo data
+- [x] Phase 0: Project setup, database, CI
+- [x] Phase 1: Import bank and credit card statements (PDF)
+- [ ] Phase 2: Automatic categorisation (in progress)
+- [ ] Phase 3: Receipt scanning, item by item
+- [ ] Phase 4: Product matching and price history
+- [ ] Phase 5: Cheapest-shop comparison and offer detection
+- [ ] Phase 6: React dashboard
+- [ ] Phase 7: End-to-end tests and demo data
 
 ## Privacy
 
-Real statements and receipts are never committed. They live in an ignored
-`private-data/` folder; the repo only contains made-up sample data.
+Real statements and receipts never belong in this repository. They stay in a git-ignored `private-data/` folder, and
+tests generate their own PDFs from made-up data.
+
+## License
+
+[MIT](LICENSE)
+
+## Contact
+
+Hetal Thakkar · [LinkedIn](https://linkedin.com/in/hetal-thakkar3006) · [GitHub](https://github.com/hetal306)
