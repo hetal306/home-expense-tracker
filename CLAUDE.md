@@ -17,36 +17,6 @@ for QA/SDET job interviews in Germany.
 
 Full roadmap doc (Claude Docs): https://claude.ai/artifact/PagYivdNGH6kcs9XkJw1Ny
 
-## How I want to work (important)
-
-- **One step at a time.** Give one step, wait for my result, then the next.
-- **Explain from scratch.** Don't assume prior knowledge of Spring, Docker, TypeScript etc.
-- **Full working code.** Code comments are **project-related only** (decided Dec 2026): what a
-  class/method does in this app, business rules (sign convention, statement layouts, PDF traps),
-  links to DB constraints, and "why" notes that stop a deliberate choice from being "fixed".
-  No tutorial comments (what `@Entity`, `record`, try-with-resources, REST Assured config… mean),
-  no comments that repeat the code, no "later step" notes. Explanations for me go in the chat.
-  Never edit an applied Flyway migration, not even its comments (checksum → local DB won't start).
-- **Show the manual equivalent** for API work (curl / Postman / browser / psql),
-  so I can see what the code does by hand.
-- Include a "make it fail on purpose" check for new tests where it makes sense.
-- Every step ends with a commit; every phase ends with green CI.
-- **Keep README.md current in the same step:** when a step adds or changes a feature, an endpoint or the
-  code flow, update the key features, the Mermaid architecture diagram, the API examples and the roadmap.
-  Only describe what already works. The README is what the GitHub profile links to.
-- **From step 1.9 on, Claude creates and edits the files directly in the project** and runs the
-  tests. **Claude never runs `git commit` / `git push`**: I review the diff and commit myself.
-  Still explain each file (what and why), so I understand the code I commit.
-- Ask before making large changes.
-
-## My background (so you can pitch explanations right)
-
-- Strong: Java, Selenium, REST Assured, TestNG, Postman, JMeter, Jenkins,
-  SQL (SQL Server), Maven/Gradle, Jira. QA/SDET background.
-- Basic/new: Spring Boot, Docker, GitHub, GitHub Actions, Playwright.
-- React: built a centralized reporting tool at a former company.
-- No experience yet: building backend apps (I have tested them, not built them).
-
 ## Tech stack (decided)
 
 | Layer | Choice |
@@ -343,6 +313,14 @@ Sparkasse Kontoauszug (official, Postfach) — CHECKED (Dec 2026, real PDF local
 - Tables are created only by Flyway; Hibernate only validates (`ddl-auto=validate`).
 - Keep Testcontainers image version equal to `compose.yaml` (postgres:17).
 - Don't hard-code secrets; local dev password only.
+- Code comments are **project-related only** (decided Dec 2026): what a class/method does in this app,
+  business rules (sign convention, statement layouts, PDF traps), links to DB constraints, and "why" notes
+  that stop a deliberate choice from being "fixed". No tutorial comments (what `@Entity`, `record`,
+  try-with-resources, REST Assured config… mean), no comments that repeat the code, no "later step" notes.
+- Never edit an applied Flyway migration, not even its comments (checksum → local DB won't start).
+- **Keep README.md current in the same step:** when a step adds or changes a feature, an endpoint or the
+  code flow, update the key features, the Mermaid architecture diagram, the API examples and the roadmap.
+  Only describe what already works.
 
 ## Gotchas already hit (don't repeat)
 
