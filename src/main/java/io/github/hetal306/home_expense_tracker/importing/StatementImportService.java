@@ -2,6 +2,7 @@ package io.github.hetal306.home_expense_tracker.importing;
 
 import io.github.hetal306.home_expense_tracker.account.Account;
 import io.github.hetal306.home_expense_tracker.account.AccountRepository;
+import io.github.hetal306.home_expense_tracker.category.CategorisationService;
 import io.github.hetal306.home_expense_tracker.transaction.Fingerprint;
 import io.github.hetal306.home_expense_tracker.transaction.Transaction;
 import io.github.hetal306.home_expense_tracker.transaction.TransactionRepository;
@@ -10,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
@@ -28,6 +30,7 @@ import java.util.stream.Collectors;
  *   <li>parse                           -> StatementParseException      (422)</li>
  *   <li>balance check                   -> BalanceMismatchException     (422)</li>
  *   <li>save account (if new), import, transactions (skipping ones already stored)</li>
+ *   <li>run the category rules on everything without a category, older transactions included</li>
  * </ol>
  * The error handler (web/ApiExceptionHandler) turns each exception into the HTTP status shown.
  */
@@ -39,6 +42,7 @@ public class StatementImportService {
     private final AccountRepository accountRepository;
     private final StatementImportRepository importRepository;
     private final TransactionRepository transactionRepository;
+    private final CategorisationService categorisationService;
 
     /**
      * {@code parsers} = every StatementParser bean (today Sparkasse + Advanzia).
@@ -48,12 +52,14 @@ public class StatementImportService {
                                   List<StatementParser> parsers,
                                   AccountRepository accountRepository,
                                   StatementImportRepository importRepository,
-                                  TransactionRepository transactionRepository) {
+                                  TransactionRepository transactionRepository,
+                                  CategorisationService categorisationService) {
         this.pdfTextExtractor = pdfTextExtractor;
         this.parsers = parsers;
         this.accountRepository = accountRepository;
         this.importRepository = importRepository;
         this.transactionRepository = transactionRepository;
+        this.categorisationService = categorisationService;
     }
 
     /**
@@ -88,7 +94,7 @@ public class StatementImportService {
                 statement.openingBalance(), statement.closingBalance());
         importRepository.save(statementImport);
 
-        int imported = 0;
+        List<Transaction> imported = new ArrayList<>();
         int skipped = 0;
         // Occurrence counting: two coffees for 4,00 at the same bakery on the same day are two
         // identical lines, but two real payments. The first gets occurrence 1, the second 2,
@@ -108,15 +114,19 @@ public class StatementImportService {
                 skipped++;
                 continue;
             }
-            transactionRepository.save(new Transaction(statementImport, parsed.bookingDate(),
-                    parsed.amount(), account.getCurrency(), parsed.description(), fingerprint));
-            imported++;
+            imported.add(transactionRepository.save(new Transaction(statementImport, parsed.bookingDate(),
+                    parsed.amount(), account.getCurrency(), parsed.description(), fingerprint)));
         }
+
+        int categorisedInTotal = categorisationService.categoriseUncategorised();
+        int categorised = (int) imported.stream()
+                .filter(transaction -> transaction.getCategory() != null)
+                .count();
 
         return new ImportResult(statementImport.getId(), account.getId(), account.getName(),
                 statementImport.getFileName(), statement.periodStart(), statement.periodEnd(),
                 statement.openingBalance(), statement.closingBalance(),
-                imported, skipped, balanceCheck);
+                imported.size(), skipped, categorised, categorisedInTotal - categorised, balanceCheck);
     }
 
     /**

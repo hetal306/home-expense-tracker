@@ -19,5 +19,7 @@ public record ImportResult(
         BigDecimal closingBalance,
         int transactionsImported,   // new rows saved
         int duplicatesSkipped,      // already stored from an earlier statement of the same account
+        int transactionsCategorised,        // of the new rows: a category rule matched
+        int olderTransactionsCategorised,   // stored earlier without a category, a rule matches now
         BalanceCheck.Outcome balanceCheck) {
 }

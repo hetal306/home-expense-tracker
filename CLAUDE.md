@@ -46,13 +46,13 @@ Code layout (package by feature, all under the root package so Spring scans it):
   `StatementImportService`, `StatementImportController` (`/api/imports`)
 - `transaction/` — `Transaction`, `TransactionRepository`
   (`findByAccountIdAndBookingDateBetweenOrderByBookingDateAscIdAsc`,
-  `findByBookingDateBetweenOrderByBookingDateAscIdAsc`, both `@EntityGraph("account")`;
-  `existsByAccountIdAndFingerprint`), `TransactionService`, `TransactionController`
+  `findByBookingDateBetweenOrderByBookingDateAscIdAsc`, both `@EntityGraph({"account", "category"})`;
+  `existsByAccountIdAndFingerprint`, `findByCategoryIsNull`), `TransactionService`, `TransactionController`
   (`/api/transactions`), `TransactionResponse`,
   `Fingerprint`
 - `category/` — `Category` (table `categories`), `CategoryKind` (EXPENSE, INCOME, TRANSFER),
   `CategoryRepository` (`findByName`), `CategoryRule` (table `category_rules`), `CategoryRuleRepository`,
-  `CategoryRuleMatcher` (pure, static `bestMatch`)
+  `CategoryRuleMatcher` (pure, static `bestMatch`), `CategorisationService` (`categoriseUncategorised`)
 - `web/` — `ApiExceptionHandler`: the ONE `@RestControllerAdvice` for all controllers
 - Tests: all in the root test package (`src/test/java/.../home_expense_tracker/`)
 
@@ -144,7 +144,7 @@ Phase 2 done:
   Own transfer). TRANSFER = money between own accounts (Giro pays the card bill): left out of the
   monthly summary, or it counts twice. `transactions.category_id` nullable FK (NULL = not
   categorised; every import starts so) + index. `Transaction.category` (`@ManyToOne(LAZY)`, optional),
-  `getCategory()`, `categorise(Category)`. API responses don't show the category yet.
+  `getCategory()`, `categorise(Category)`.
   `CategoryRepositoryTest` (7): defaults/count, kinds, duplicate name, new transaction uncategorised,
   categorise + read back, category in use can't be deleted. Lesson: that last test needs
   `entityManager.clear()` first, else Hibernate refuses in memory (TransientPropertyValueException)
@@ -155,15 +155,29 @@ Phase 2 done:
   (pattern, account_id)` (PostgreSQL 15+; plain UNIQUE lets two NULL-account rules through).
   8 default rules for all accounts: REWE, EDEKA, LIDL, ALDI, KAUFLAND, NETTO, PENNY → Groceries,
   ENTGELTABRECHNUNG → Bank fees (account rules can't be seeded: accounts appear on first upload).
-  Decided with me: match = case-insensitive "contains" on the normalised description; winner =
+  Decided with me: match = case-insensitive, at the start of a word (since 2.3); winner =
   rule for this account > longer pattern > newer rule (higher id). `CategoryRule` stores the pattern
   normalised (NBSP → space, strip, single spaces, upper case ROOT; separate from Fingerprint's on
   purpose), rejects < 2 chars (IllegalArgumentException). `CategoryRuleMatcher.bestMatch(rules,
-  description, accountId)` → Optional; not wired into the import yet (2.3).
+  description, accountId)` → Optional (applied on import since 2.3).
   `CategoryRuleRepositoryTest` (7 methods / 11 runs) + `CategoryRuleMatcherTest` (8, rules saved for
   ids, V3 defaults deleted in @BeforeEach and rolled back). Make-it-fail: plain UNIQUE → 1 fails;
   shorter wins → 1 fails; no "account first" → only the "beats even a longer general rule" test
   fails (same-length case passes by luck via "newer wins").
+- 2.3 Rules run at the end of every upload: `CategorisationService.categoriseUncategorised()` applies
+  them to ALL transactions with `category IS NULL`, any account and month (decided with me: stored ones
+  too, so a rule also reaches older months). An existing category is never overwritten (may be a manual
+  choice). `ImportResult` + `transactionsCategorised` (of the new rows) and
+  `olderTransactionsCategorised`; `TransactionResponse` + `category` (name or null). List query =
+  one SELECT, accounts JOIN + categories LEFT JOIN (uncategorised rows must stay in the list).
+  `CategorisationEndpointTest` (4, REST Assured): new rows, older rows of another account, existing
+  category kept, account rule; cleanup deletes account rules before accounts (FK), V3 defaults stay.
+  Make-it-fail: `findAll()` instead of `findByCategoryIsNull()` → 1 fails; rules not run → 3 fail.
+  Matching changed from "contains" to word start (decided with me): the character before the match must
+  not be a letter or digit, every occurrence is checked ("BREWERY REWE MARKT" matches REWE), not regex
+  `\b` (umlauts aren't letters for it by default). ALDI matches "ALDISUED", not "GARIBALDI". The V3 comment still says
+  "contains": applied migration, don't edit. Known limits: NETTO matches "NETTOLOHN" (fix: a longer
+  rule); a word PDFBox glues to the one before ("GutschriftÜberweisung") is not found.
 
 Phase 0 done:
 - 0.1 Tools: JDK 21, Git, Docker Desktop (Homebrew cask `docker-desktop`), IntelliJ, `gh` CLI
@@ -193,14 +207,12 @@ spring.servlet.multipart.max-file-size=1MB
 management.endpoint.health.show-details=always
 ```
 
-## NEXT STEP: Phase 2, Step 2.3 — rule engine on import
+## NEXT STEP: Phase 2, Step 2.4 — `PATCH /api/transactions/{id}`
 
-During `POST /api/imports`: load all rules once (with category + account fetched), run
-`CategoryRuleMatcher.bestMatch` for each new transaction, `categorise` it. Decide: re-run rules on
-already stored, still uncategorised transactions (e.g. an endpoint or after a rule is created)?
-Show the category in `TransactionResponse` (null = uncategorised; extend the @EntityGraph) and maybe
-`categorised` count in `ImportResult`. Endpoint tests clean up accounts: delete account-specific rules
-first (FK). Then 2.4 PATCH (manual fix creates a rule), 2.5 summary (TRANSFER left out).
+Set a transaction's category by hand; a manual fix creates a rule. Decide: which text becomes the
+pattern (the caller sends it? the full description is too specific), what if the rule already exists
+with another category, and call `CategorisationService.categoriseUncategorised()` after creating a rule
+so older transactions benefit at once. Then 2.5 summary (TRANSFER left out).
 
 Credit card layout — KNOWN (Dec 2026, checked with the real PDF locally; values below are made up):
 - Card: **Advanzia Bank S.A., "Gebührenfrei Mastercard Gold"**. PDF title "RECHNUNG", 2 pages,

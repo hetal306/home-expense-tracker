@@ -16,7 +16,7 @@ import java.time.OffsetDateTime;
 import java.util.Locale;
 
 /**
- * "Description contains PATTERN -> CATEGORY", optionally for one account only.
+ * "A word in the description starts with PATTERN -> CATEGORY", optionally for one account only.
  * Maps to the "category_rules" table. Which rule wins when several match: see CategoryRuleMatcher.
  */
 @Entity

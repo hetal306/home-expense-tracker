@@ -6,7 +6,8 @@ import java.time.LocalDate;
 /**
  * One transaction as GET /api/transactions returns it, e.g.
  * {"id": 7, "accountId": 1, "account": "Sparkasse Giro", "bookingDate": "2026-02-05",
- *  "amount": -4.00, "currency": "EUR", "description": "Kartenzahlung Bäckerei Muster"}
+ *  "amount": -4.00, "currency": "EUR", "description": "Kartenzahlung Bäckerei Muster",
+ *  "category": "Eating out"}
  * <p>
  * Not the entity: only these fields leave the server (no fingerprint, no import internals).
  */
@@ -17,10 +18,11 @@ public record TransactionResponse(
         LocalDate bookingDate,
         BigDecimal amount,       // negative = money out
         String currency,
-        String description) {
+        String description,
+        String category) {       // null = not categorised yet
 
     /**
-     * Entity -> response. Needs the account loaded (the repository's @EntityGraph does that).
+     * Entity -> response. Needs account and category loaded (the repository's @EntityGraph does that).
      */
     static TransactionResponse from(Transaction transaction) {
         return new TransactionResponse(
@@ -30,6 +32,7 @@ public record TransactionResponse(
                 transaction.getBookingDate(),
                 transaction.getAmount(),
                 transaction.getCurrency(),
-                transaction.getDescription());
+                transaction.getDescription(),
+                transaction.getCategory() == null ? null : transaction.getCategory().getName());
     }
 }

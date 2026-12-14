@@ -9,6 +9,8 @@ import io.github.hetal306.home_expense_tracker.category.CategoryRuleMatcher;
 import io.github.hetal306.home_expense_tracker.category.CategoryRuleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -54,6 +56,33 @@ class CategoryRuleMatcherTest {
         rule("rewe", "Groceries", null);
 
         assertThat(categoryFor("Kartenzahlung Rewe Markt GmbH Musterstadt", giro)).contains("Groceries");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "ALDI,  ALDI SUED",              // start of the description
+            "ALDI,  Kartenzahlung ALDISUED", // the word may go on after the pattern
+            "REWE,  PAYPAL*REWE MARKT",      // after a symbol
+            "REWE,  BREWERY REWE MARKT",     // the first occurrence doesn't count, the second does
+            "*SHOP, PAYPAL*SHOP"             // the pattern itself starts with a symbol
+    })
+    void matchesAtTheStartOfAWord(String pattern, String description) {
+        rule(pattern, "Groceries", null);
+
+        assertThat(categoryFor(description, giro)).contains("Groceries");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "REWE,  CRAFT BREWERY",
+            "ALDI,  RISTORANTE GARIBALDI",
+            "PENNY, MENÜPENNY",              // an umlaut is a letter too
+            "24,    SHOP 1024"
+    })
+    void doesNotMatchInsideAWord(String pattern, String description) {
+        rule(pattern, "Groceries", null);
+
+        assertThat(categoryFor(description, giro)).isEmpty();
     }
 
     @Test

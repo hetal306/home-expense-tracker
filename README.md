@@ -8,7 +8,8 @@ Spring Boot API that imports bank and credit card statements from PDF and checks
 [![License](https://img.shields.io/github/license/hetal306/home-expense-tracker)](LICENSE)
 ![Last commit](https://img.shields.io/github/last-commit/hetal306/home-expense-tracker)
 
-> Work in progress: statement import is done, automatic categorisation is next. See the [roadmap](#roadmap).
+> Work in progress: statement import and rule-based categories work, correcting a category by hand is next. See the
+> [roadmap](#roadmap).
 
 ![Importing a made-up statement, then uploading the same file again and getting a 409 error](assets/cover.png)
 
@@ -24,7 +25,10 @@ doesn't add up.
 - **Balance check:** opening balance plus all transactions must equal the closing balance, or nothing is saved.
 - **No duplicates:** the same file can't be imported twice, and transactions already stored are skipped. Two identical
   payments on the same day are both kept.
-- **Monthly transaction list,** for all accounts or just one.
+- **Automatic categories:** rules such as "REWE → Groceries" run on every upload. A rule matches only at the start of a
+  word, so ALDI doesn't match "Garibaldi". Rules also fill in older transactions that have no category yet, and never
+  change one that does.
+- **Monthly transaction list** with categories, for all accounts or just one.
 - **Clear errors** as [Problem Details](https://www.rfc-editor.org/rfc/rfc9457): 400 unreadable file, 409 already
   imported, 413 file too large, 422 unknown layout or balance mismatch.
 
@@ -43,7 +47,8 @@ flowchart TD
     Sparkasse --> Check[BalanceCheck]
     Advanzia --> Check
     Check --> Fingerprint[Fingerprint<br/>skips known transactions]
-    Fingerprint --> DB[(PostgreSQL<br/>Flyway migrations)]
+    Fingerprint --> Categories[CategorisationService<br/>applies the category rules]
+    Categories --> DB[(PostgreSQL<br/>Flyway migrations)]
 
     Client -->|GET /api/transactions| TransactionController
     TransactionController --> TransactionService
@@ -93,6 +98,23 @@ List one month's transactions (add `&accountId=1` for a single account):
 curl -s "http://localhost:8080/api/transactions?month=2026-02"
 ```
 
+```json
+[
+  {
+    "id": 1,
+    "accountId": 1,
+    "account": "Sparkasse Giro",
+    "bookingDate": "2026-02-05",
+    "amount": -20.00,
+    "currency": "EUR",
+    "description": "Kartenzahlung Rewe Markt Musterstadt",
+    "category": "Groceries"
+  }
+]
+```
+
+`category` is `null` until a rule matches.
+
 ### Run the tests
 
 ```bash
@@ -103,7 +125,7 @@ Tests start their own throwaway PostgreSQL with Testcontainers, so they don't ne
 
 ## Results
 
-- **More than 80 automated tests,** from parser unit tests to API tests over real HTTP and a real PostgreSQL. They run
+- **More than 100 automated tests,** from parser unit tests to API tests over real HTTP and a real PostgreSQL. They run
   in CI on every push.
 - **Both parsers checked against real statements** on my own machine; every balance matched to the cent.
 
@@ -114,7 +136,7 @@ src/main/java/io/github/hetal306/home_expense_tracker/
   importing/     PDF reading, one parser per bank, balance check, POST /api/imports
   transaction/   stored transactions, duplicate detection, GET /api/transactions
   account/       bank accounts and credit cards
-  category/      spending categories (Phase 2)
+  category/      categories, category rules and the service that applies them
   web/           one error handler for the whole API
 src/main/resources/db/migration/   Flyway migrations
 src/test/java/                     unit, repository and API tests
