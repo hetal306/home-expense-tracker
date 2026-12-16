@@ -8,8 +8,7 @@ Spring Boot API that imports bank and credit card statements from PDF and checks
 [![License](https://img.shields.io/github/license/hetal306/home-expense-tracker)](LICENSE)
 ![Last commit](https://img.shields.io/github/last-commit/hetal306/home-expense-tracker)
 
-> Work in progress: statement import and rule-based categories work, correcting a category by hand is next. See the
-> [roadmap](#roadmap).
+> Work in progress: statement import and categories work, a monthly summary is next. See the [roadmap](#roadmap).
 
 ![Importing a made-up statement, then uploading the same file again and getting a 409 error](assets/cover.png)
 
@@ -28,9 +27,11 @@ doesn't add up.
 - **Automatic categories:** rules such as "REWE → Groceries" run on every upload. A rule matches only at the start of a
   word, so ALDI doesn't match "Garibaldi". Rules also fill in older transactions that have no category yet, and never
   change one that does.
+- **Learns from corrections:** set a category by hand and the app guesses the shop name in the description, saves it as
+  a rule for that account, and applies it to everything still uncategorised. Add `"onlyThisOnce": true` for a one-off.
 - **Monthly transaction list** with categories, for all accounts or just one.
 - **Clear errors** as [Problem Details](https://www.rfc-editor.org/rfc/rfc9457): 400 unreadable file, 409 already
-  imported, 413 file too large, 422 unknown layout or balance mismatch.
+  imported, 413 file too large, 422 unknown layout, unknown category or balance mismatch.
 
 ## Architecture
 
@@ -51,7 +52,9 @@ flowchart TD
     Categories --> DB[(PostgreSQL<br/>Flyway migrations)]
 
     Client -->|GET /api/transactions| TransactionController
+    Client -->|PATCH /api/transactions/id| TransactionController
     TransactionController --> TransactionService
+    TransactionService -->|learns a rule| Categories
     TransactionService --> DB
 ```
 
@@ -115,6 +118,33 @@ curl -s "http://localhost:8080/api/transactions?month=2026-02"
 
 `category` is `null` until a rule matches.
 
+Correct a category by hand:
+
+```bash
+curl -s -X PATCH -H "Content-Type: application/json" \
+  -d '{"category": "Eating out"}' http://localhost:8080/api/transactions/2
+```
+
+```json
+{
+  "transaction": {
+    "id": 2,
+    "accountId": 1,
+    "account": "Sparkasse Giro",
+    "bookingDate": "2026-02-06",
+    "amount": -4.00,
+    "currency": "EUR",
+    "description": "Kartenzahlung Bäckerei Muster",
+    "category": "Eating out"
+  },
+  "learnedPattern": "BÄCKEREI MUSTER",
+  "otherTransactionsCategorised": 3
+}
+```
+
+`learnedPattern` is the rule text the app guessed, or `null` if it learned nothing. For a one-off, such as clothes bought
+at the supermarket, send `{"category": "Shopping", "onlyThisOnce": true}`: only this transaction changes.
+
 ### Run the tests
 
 ```bash
@@ -134,9 +164,9 @@ Tests start their own throwaway PostgreSQL with Testcontainers, so they don't ne
 ```
 src/main/java/io/github/hetal306/home_expense_tracker/
   importing/     PDF reading, one parser per bank, balance check, POST /api/imports
-  transaction/   stored transactions, duplicate detection, GET /api/transactions
+  transaction/   stored transactions, duplicate detection, GET and PATCH /api/transactions
   account/       bank accounts and credit cards
-  category/      categories, category rules and the service that applies them
+  category/      categories, category rules, applying and learning them
   web/           one error handler for the whole API
 src/main/resources/db/migration/   Flyway migrations
 src/test/java/                     unit, repository and API tests

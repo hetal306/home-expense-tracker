@@ -1,16 +1,25 @@
 package io.github.hetal306.home_expense_tracker.web;
 
 import io.github.hetal306.home_expense_tracker.account.AccountNotFoundException;
+import io.github.hetal306.home_expense_tracker.category.UnknownCategoryException;
 import io.github.hetal306.home_expense_tracker.importing.BalanceMismatchException;
 import io.github.hetal306.home_expense_tracker.importing.DuplicateImportException;
 import io.github.hetal306.home_expense_tracker.importing.PdfReadException;
 import io.github.hetal306.home_expense_tracker.importing.StatementParseException;
 import io.github.hetal306.home_expense_tracker.importing.UnsupportedStatementException;
+import io.github.hetal306.home_expense_tracker.transaction.TransactionNotFoundException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+import java.util.stream.Collectors;
 
 /**
  * Turns exceptions from all controllers into Problem Details (RFC 9457, application/problem+json):
@@ -63,12 +72,36 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
-    // ---- reading (GET /api/transactions) ----
+    // ---- transactions (GET and PATCH /api/transactions) ----
 
     // 404 Not Found: the account id in the request doesn't exist.
     @ExceptionHandler(AccountNotFoundException.class)
     ProblemDetail accountNotFound(AccountNotFoundException e) {
         return problem(HttpStatus.NOT_FOUND, "Account not found", e.getMessage());
+    }
+
+    // 404: the transaction id in the URL doesn't exist.
+    @ExceptionHandler(TransactionNotFoundException.class)
+    ProblemDetail transactionNotFound(TransactionNotFoundException e) {
+        return problem(HttpStatus.NOT_FOUND, "Transaction not found", e.getMessage());
+    }
+
+    // 422: the URL and the JSON are fine, but there is no category with this name.
+    @ExceptionHandler(UnknownCategoryException.class)
+    ProblemDetail unknownCategory(UnknownCategoryException e) {
+        return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Unknown category", e.getMessage());
+    }
+
+    // 400: a field in the JSON body is missing. Spring's own detail ("Invalid request content.")
+    // doesn't say which one.
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException e, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        e.getBody().setDetail(e.getBindingResult().getFieldErrors().stream()
+                .map(error -> error.getField() + " " + error.getDefaultMessage())
+                .sorted()
+                .collect(Collectors.joining("; ")));
+        return super.handleMethodArgumentNotValid(e, headers, status, request);
     }
 
     /**

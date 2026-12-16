@@ -6,6 +6,6 @@ import java.util.Optional;
 
 public interface CategoryRepository extends JpaRepository<Category, Long> {
 
-    // Rules and manual fixes (later in Phase 2) refer to categories by their unique name.
+    // Manual corrections refer to categories by their unique name.
     Optional<Category> findByName(String name);
 }

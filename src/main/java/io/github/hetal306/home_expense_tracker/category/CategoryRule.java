@@ -90,6 +90,13 @@ public class CategoryRule {
         return category;
     }
 
+    /**
+     * A newer manual correction for the same pattern replaces the older one.
+     */
+    void changeCategory(Category category) {
+        this.category = category;
+    }
+
     public Account getAccount() {
         return account;
     }

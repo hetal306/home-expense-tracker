@@ -118,7 +118,7 @@ public class Transaction {
     }
 
     /**
-     * Puts the transaction into a category (by the rule engine or a manual fix, later in Phase 2).
+     * Puts the transaction into a category (by a category rule or a manual correction).
      */
     public void categorise(Category category) {
         this.category = category;

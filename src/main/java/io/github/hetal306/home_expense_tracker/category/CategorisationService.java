@@ -1,5 +1,6 @@
 package io.github.hetal306.home_expense_tracker.category;
 
+import io.github.hetal306.home_expense_tracker.account.Account;
 import io.github.hetal306.home_expense_tracker.transaction.Transaction;
 import io.github.hetal306.home_expense_tracker.transaction.TransactionRepository;
 import org.springframework.stereotype.Service;
@@ -9,7 +10,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Applies the category rules to stored transactions.
+ * Applies the category rules to stored transactions, and learns new rules from manual corrections.
  */
 @Service
 public class CategorisationService {
@@ -44,5 +45,36 @@ public class CategorisationService {
             }
         }
         return categorised;
+    }
+
+    /**
+     * Turns a manual correction into a rule: call it after the transaction got its new category.
+     * <p>
+     * The rule is only for the transaction's account. The pattern is a guess, so a wrong one stays
+     * contained, and account rules beat the general defaults, so the correction wins over them.
+     * If this account already has a rule with the same pattern, the latest correction counts.
+     *
+     * @return the pattern of the rule that was created or changed; empty if the rules already give
+     * this category, or if the description doesn't name a shop or payee
+     */
+    @Transactional
+    public Optional<String> learnFrom(Transaction transaction) {
+        Category category = transaction.getCategory();
+        Account account = transaction.getAccount();
+
+        boolean alreadyKnown = CategoryRuleMatcher
+                .bestMatch(ruleRepository.findAll(), transaction.getDescription(), account.getId())
+                .filter(rule -> rule.getCategory().getId().equals(category.getId()))
+                .isPresent();
+        if (alreadyKnown) {
+            return Optional.empty();
+        }
+
+        Optional<String> pattern = RulePatternGuesser.guess(transaction.getDescription());
+        pattern.ifPresent(text -> ruleRepository.findByPatternAndAccount(text, account)
+                .ifPresentOrElse(
+                        rule -> rule.changeCategory(category),
+                        () -> ruleRepository.save(new CategoryRule(text, category, account))));
+        return pattern;
     }
 }

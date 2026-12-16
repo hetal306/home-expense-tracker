@@ -48,11 +48,12 @@ Code layout (package by feature, all under the root package so Spring scans it):
   (`findByAccountIdAndBookingDateBetweenOrderByBookingDateAscIdAsc`,
   `findByBookingDateBetweenOrderByBookingDateAscIdAsc`, both `@EntityGraph({"account", "category"})`;
   `existsByAccountIdAndFingerprint`, `findByCategoryIsNull`), `TransactionService`, `TransactionController`
-  (`/api/transactions`), `TransactionResponse`,
+  (`/api/transactions`, GET + PATCH), `TransactionResponse`, `TransactionNotFoundException` (404),
   `Fingerprint`
 - `category/` — `Category` (table `categories`), `CategoryKind` (EXPENSE, INCOME, TRANSFER),
   `CategoryRepository` (`findByName`), `CategoryRule` (table `category_rules`), `CategoryRuleRepository`,
-  `CategoryRuleMatcher` (pure, static `bestMatch`), `CategorisationService` (`categoriseUncategorised`)
+  `CategoryRuleMatcher` (pure, static `bestMatch`), `CategorisationService` (`categoriseUncategorised`,
+  `learnFrom`), `RulePatternGuesser` (pure, static `guess`), `UnknownCategoryException` (422)
 - `web/` — `ApiExceptionHandler`: the ONE `@RestControllerAdvice` for all controllers
 - Tests: all in the root test package (`src/test/java/.../home_expense_tracker/`)
 
@@ -178,6 +179,22 @@ Phase 2 done:
   `\b` (umlauts aren't letters for it by default). ALDI matches "ALDISUED", not "GARIBALDI". The V3 comment still says
   "contains": applied migration, don't edit. Known limits: NETTO matches "NETTOLOHN" (fix: a longer
   rule); a word PDFBox glues to the one before ("GutschriftÜberweisung") is not found.
+- 2.4 `PATCH /api/transactions/{id}` with `{"category": "Eating out"}` → 200 `ChangeCategoryResult`
+  (transaction, `learnedPattern` or null, `otherTransactionsCategorised`). Optional `"onlyThisOnce": true`
+  (decided with me) = change only this transaction, learn no rule; missing/null/false = learn. Missing/blank category or
+  unreadable body 400 (detail names the field), unknown id 404, unknown category 422 (lists valid names).
+  Decided with me: the APP guesses the rule text, the caller doesn't send it. `RulePatternGuesser`
+  (pure): skips Sparkasse booking types, takes max 2 words, stops at a number / "//" / DATUM / SIEHE;
+  no guess for only a booking type, PayPal/Klarna without "*SHOP", or < 3 characters → no rule.
+  `CategorisationService.learnFrom`: rule for the transaction's ACCOUNT only (a wrong guess stays
+  contained, and it beats the general defaults); same pattern again → the rule's category is changed;
+  nothing learned if the rules already give this category. Then `categoriseUncategorised()`.
+  `RulePatternGuesserTest` (19 runs) + `CategoryCorrectionEndpointTest` (16 runs). Make-it-fail:
+  KARTENZAHLUNG not skipped → 8 fail; rule for all accounts → 3 fail; existing rule kept → 1 fails;
+  onlyThisOnce ignored → 1 fails.
+  Checked locally on the real PDFs (counts only): every transaction got a guess.
+  Known limits: no endpoint to list or delete rules yet; a rule ignores the sign (money to and from the same person gets the same category).
+  Category names are English; descriptions stay as the bank prints them (fingerprint and rules use them).
 
 Phase 0 done:
 - 0.1 Tools: JDK 21, Git, Docker Desktop (Homebrew cask `docker-desktop`), IntelliJ, `gh` CLI
@@ -207,12 +224,10 @@ spring.servlet.multipart.max-file-size=1MB
 management.endpoint.health.show-details=always
 ```
 
-## NEXT STEP: Phase 2, Step 2.4 — `PATCH /api/transactions/{id}`
+## NEXT STEP: Phase 2, Step 2.5 — `GET /api/summary?month=YYYY-MM`
 
-Set a transaction's category by hand; a manual fix creates a rule. Decide: which text becomes the
-pattern (the caller sends it? the full description is too specific), what if the rule already exists
-with another category, and call `CategorisationService.categoriseUncategorised()` after creating a rule
-so older transactions benefit at once. Then 2.5 summary (TRANSFER left out).
+Totals per category for one month. TRANSFER is left out (or the card bill counts twice). Decide: how
+uncategorised transactions are shown, and whether `accountId` is an optional filter as in the list.
 
 Credit card layout — KNOWN (Dec 2026, checked with the real PDF locally; values below are made up):
 - Card: **Advanzia Bank S.A., "Gebührenfrei Mastercard Gold"**. PDF title "RECHNUNG", 2 pages,
