@@ -33,7 +33,7 @@ Full roadmap doc (Claude Docs): https://claude.ai/artifact/PagYivdNGH6kcs9XkJw1N
 | Receipts (later) | AI vision model; Tesseract OCR as fallback |
 | IDE | IntelliJ IDEA |
 
-## Current state — Phase 1 done, Phase 2 in progress (Dec 2026)
+## Current state — Phases 1 and 2 done, Phase 3 next (Dec 2026)
 
 Repo: `home-expense-tracker` on GitHub (public), branch `main`, CI green.
 Package: `io.github.hetal306.home_expense_tracker` (group `io.github.hetal306` in `build.gradle`).
@@ -54,6 +54,8 @@ Code layout (package by feature, all under the root package so Spring scans it):
   `CategoryRepository` (`findByName`), `CategoryRule` (table `category_rules`), `CategoryRuleRepository`,
   `CategoryRuleMatcher` (pure, static `bestMatch`), `CategorisationService` (`categoriseUncategorised`,
   `learnFrom`), `RulePatternGuesser` (pure, static `guess`), `UnknownCategoryException` (422)
+- `summary/` — `MonthlySummary` (record + pure static `of`), `CategoryTotal`, `SummaryService`,
+  `SummaryController` (`/api/summary`)
 - `web/` — `ApiExceptionHandler`: the ONE `@RestControllerAdvice` for all controllers
 - Tests: all in the root test package (`src/test/java/.../home_expense_tracker/`)
 
@@ -195,6 +197,17 @@ Phase 2 done:
   Checked locally on the real PDFs (counts only): every transaction got a guess.
   Known limits: no endpoint to list or delete rules yet; a rule ignores the sign (money to and from the same person gets the same category).
   Category names are English; descriptions stay as the bank prints them (fingerprint and rules use them).
+- 2.5 `GET /api/summary?month=YYYY-MM[&accountId=N]` → `MonthlySummary` (month, accountId, income,
+  expenses (negative), balance, categories, transfersLeftOut). Same month query, parameters and errors as
+  GET /api/transactions (bad month 400, unknown account 404, empty month 200 with 0.00 and []).
+  TRANSFER left out but counted. Income/expenses by the category's KIND, not the sign (a refund lowers
+  Groceries); "Uncategorised" (decided with me: its own line, kind null, always last) goes by sign.
+  Lines: biggest absolute total first, then name. Summed in Java from the month's transactions (no
+  currency conversion: all accounts are EUR). `MonthlySummaryTest` (7, plain unit, no DB) +
+  `SummaryEndpointTest` (6 methods / 8 runs). Make-it-fail: income by sign → 1 fails; transfers counted
+  → 3 fail; month ends on the 1st of the next month → 2 fail.
+
+Phase 2 finished with step 2.5.
 
 Phase 0 done:
 - 0.1 Tools: JDK 21, Git, Docker Desktop (Homebrew cask `docker-desktop`), IntelliJ, `gh` CLI
@@ -224,10 +237,11 @@ spring.servlet.multipart.max-file-size=1MB
 management.endpoint.health.show-details=always
 ```
 
-## NEXT STEP: Phase 2, Step 2.5 — `GET /api/summary?month=YYYY-MM`
+## NEXT STEP: Phase 3, Step 3.1 — receipts tables
 
-Totals per category for one month. TRANSFER is left out (or the card bill counts twice). Decide: how
-uncategorised transactions are shown, and whether `accountId` is an optional filter as in the list.
+Phase 3 starts with the tables (next migration is V4; the roadmap's "V2" numbering is old): receipts
+(shop, date, total, link to a statement transaction later) and receipt_items (name as printed,
+quantity, price, discount lines). Decide the columns with me before writing the migration.
 
 Credit card layout — KNOWN (Dec 2026, checked with the real PDF locally; values below are made up):
 - Card: **Advanzia Bank S.A., "Gebührenfrei Mastercard Gold"**. PDF title "RECHNUNG", 2 pages,
