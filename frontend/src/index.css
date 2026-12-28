@@ -1,0 +1,25 @@
+@import 'tailwindcss';
+
+/*
+ * Graphite theme. Every token becomes utility classes: --color-panel -> bg-panel, --font-display -> font-display.
+ * light-dark(light, dark) follows the system setting (scheme-light-dark on <html>).
+ */
+@theme {
+  /* Drops Tailwind's own palette, so only the colours below can be used. */
+  --color-*: initial;
+  --color-canvas: light-dark(#efefed, #141414);
+  --color-panel: light-dark(#ffffff, #222222);
+  --color-ink: light-dark(#1b1b1b, #f1f1ef);
+  --color-muted: light-dark(#575755, #b0b0ac);
+  --color-line: light-dark(#d8d8d4, #3d3d3b);
+  --color-soft: light-dark(#dfdfdb, #343432);
+  --color-bar: light-dark(#4b4b4b, #a9a9a5);
+  /* The one accent: only for things that need attention. */
+  --color-accent: #d92d30;
+  --color-on-accent: #ffffff;
+
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-display: 'Space Grotesk Variable', 'Inter Variable', sans-serif;
+
+  --container-page: 77.5rem;
+}

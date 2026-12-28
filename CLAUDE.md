@@ -29,11 +29,14 @@ Full roadmap doc (Claude Docs): https://claude.ai/artifact/PagYivdNGH6kcs9XkJw1N
 | Statement parsing | Apache PDFBox (text extraction + per-bank line parsing) |
 | Tests | JUnit 5, REST Assured 6.3.0, Testcontainers (postgres:17) |
 | CI | GitHub Actions (`.github/workflows/ci.yml`) |
-| Frontend (later) | React + TypeScript (Vite) |
+| Frontend | React 19 + strict TypeScript 6, Vite, Tailwind CSS 4 (`frontend/`), Node 26 |
+| Frontend tests | Vitest + React Testing Library (jsdom), ESLint |
 | Receipts (later) | AI vision model; Tesseract OCR as fallback |
 | IDE | IntelliJ IDEA |
 
-## Current state — Phases 1 and 2 done, Phase 3 next (Dec 2026)
+## Current state — Phases 1 and 2 done, Phase 6 (web app) in progress, step 6.1 done (Dec 2026)
+
+Order changed (decided with me, Dec 2026): the web app comes BEFORE receipts. Phase numbers stay as they are.
 
 Repo: `home-expense-tracker` on GitHub (public), branch `main`, CI green.
 Package: `io.github.hetal306.home_expense_tracker` (group `io.github.hetal306` in `build.gradle`).
@@ -58,6 +61,16 @@ Code layout (package by feature, all under the root package so Spring scans it):
   `SummaryController` (`/api/summary`)
 - `web/` — `ApiExceptionHandler`: the ONE `@RestControllerAdvice` for all controllers
 - Tests: all in the root test package (`src/test/java/.../home_expense_tracker/`)
+
+Frontend layout (`frontend/src/`, by feature):
+- `api/` — `client.ts` (`getJson`, the only `fetch`; `ApiError` from Problem Details,
+  `BackendUnreachableError` for no answer or 502/503/504), `expenses.ts` (types copied from the Java
+  records: change both together)
+- `features/month/` — `MonthPage` (picks loading / error / empty / data), `useMonthData` (summary and
+  transactions together, old answers ignored), `useMonthParam` (month in the URL, `?month=YYYY-MM`)
+- `components/` — shared parts; `lib/` — euro, date and month formatting, sums in whole cents
+- `index.css` — the only stylesheet: Graphite theme as Tailwind tokens (`bg-panel`, `text-muted`…)
+- `test/` — setup and fake `fetch`; test files sit next to the code they test
 
 Phase 1 done:
 - 1.0 Decided PDF import instead of CSV; CLAUDE.md added
@@ -209,6 +222,17 @@ Phase 2 done:
 
 Phase 2 finished with step 2.5.
 
+Phase 6 started:
+- 6.1 `frontend/` project and the month view on Overview: month switcher, income / spent / left over, bars
+  per category, transactions with search and category filter. Reads `GET /api/summary` and
+  `GET /api/transactions`; no backend change. Vite passes `/api` on to `localhost:8080`, so no CORS setup.
+  Shows only what the backend delivers: no made-up numbers, no links to pages that don't exist yet.
+  Graphite theme, light and dark by system setting; red (`accent`) only for what needs attention
+  (uncategorised, errors). Styling only with Tailwind classes; its default palette is switched off.
+  No router while there is one page. TypeScript 6, because typescript-eslint doesn't support 7 yet.
+  47 tests; they run in time zone America/New_York to catch dates that slip to the day before.
+  CI has a second job, `frontend`: `npm ci`, lint, type check, tests, build.
+
 Phase 0 done:
 - 0.1 Tools: JDK 21, Git, Docker Desktop (Homebrew cask `docker-desktop`), IntelliJ, `gh` CLI
 - 0.2 Project generated with: Spring Web, Spring Data JPA, PostgreSQL Driver,
@@ -237,9 +261,17 @@ spring.servlet.multipart.max-file-size=1MB
 management.endpoint.health.show-details=always
 ```
 
-## NEXT STEP: Phase 3, Step 3.1 — receipts tables
+## NEXT STEP: Phase 6, Step 6.2 — upload in the web app
 
-Phase 3 starts with the tables (next migration is V4; the roadmap's "V2" numbering is old): receipts
+One "Upload statement" button for every month and account, several files at once. The app finds the month
+itself (transactions already go to the month of their booking date; a card bill can fill two months) and
+links to it afterwards. An already uploaded statement is rejected: the same file already gives 409; a
+re-downloaded one with only known transactions gives 201 with `transactionsImported: 0` today and must
+become a rejection too (small backend change).
+
+## Statement layouts and the receipts step (Phase 3, after the web app)
+
+Phase 3 starts with step 3.1, the tables (take the next free migration number; the roadmap's "V2" numbering is old): receipts
 (shop, date, total, link to a statement transaction later) and receipt_items (name as printed,
 quantity, price, discount lines). Decide the columns with me before writing the migration.
 
@@ -336,8 +368,19 @@ Sparkasse Kontoauszug (official, Postfach) — CHECKED (Dec 2026, real PDF local
   `GET /api/products/{id}/comparison`; price ≥15% below usual → "Was this on offer?";
   yes → tag as offer, exclude from usual price; receipt discount lines auto-tag;
   offer pattern ("on offer at Kaufland ~every 3 weeks"); edge-case tests.
-- **Phase 6 — Dashboard:** React + TS (Vite); upload page; transactions table;
-  charts by category / month / merchant; budgets; grocery view; offer-questions inbox.
+- **Phase 6 — Web app (now, before Phase 3):**
+  - 6.1 setup + month view (done); 6.2 upload (see NEXT STEP)
+  - 6.3 account filter and category change (needs `GET /api/accounts`, `GET /api/categories`), plus:
+    a "Needs a category" list: uncategorised transactions of all months, grouped by shop; choosing a
+    category there uses the existing PATCH, so the app learns a rule. A "Copy for Claude" button copies
+    their descriptions and the category names, without amounts, IBANs and reference numbers, and shows the
+    text first; pasted into a Claude Code chat, it gets rule suggestions back
+  - 6.4 rules page: see, add and delete rules, add categories (endpoints + UI). A new rule runs on all
+    uncategorised transactions, older months included. More default rules for well-known public chains
+    (dm, Rossmann, Deutsche Bahn, Shell…) in a new migration
+  - Then, each with new backend work: which statements are missing, comparison with a usual month, fixed
+    costs, balance forecast with a what-if; Playwright tests in CI
+  - Later: budgets, grocery view, offer-questions inbox
 - **Phase 7 — Polish:** Playwright E2E; 3 months of made-up sample data;
   one-command `docker compose up` for DB + backend + frontend; README with screenshots;
   final CI with test report.
@@ -354,6 +397,10 @@ Sparkasse Kontoauszug (official, Postfach) — CHECKED (Dec 2026, real PDF local
 - Tables are created only by Flyway; Hibernate only validates (`ddl-auto=validate`).
 - Keep Testcontainers image version equal to `compose.yaml` (postgres:17).
 - Don't hard-code secrets; local dev password only.
+- **The app doesn't call the Claude API** and has no Claude login or MCP (decided Dec 2026): statement data
+  must not go to Claude with every statement. I forward only the lines I choose.
+- **Personal rules stay in the local database** (made from real transactions, e.g. a landlord's or friend's
+  name): never in a migration, test or doc, the repo is public. Migrations only get public chain names.
 - Code comments are **project-related only** (decided Dec 2026): what a class/method does in this app,
   business rules (sign convention, statement layouts, PDF traps), links to DB constraints, and "why" notes
   that stop a deliberate choice from being "fixed". No tutorial comments (what `@Entity`, `record`,
@@ -394,4 +441,9 @@ open build/reports/tests/test/index.html
 curl -i http://localhost:8080/actuator/health
 docker exec -it expense-db psql -U expense -d expenses
 gh run watch                  # watch CI
+
+cd frontend                   # the web app; all npm commands run here
+npm ci                        # install the locked versions
+npm run dev                   # web app on :5173 (backend must run on :8080)
+npm run lint && npm run typecheck && npm test && npm run build   # what CI runs
 ```
